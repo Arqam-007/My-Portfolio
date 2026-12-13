@@ -236,8 +236,14 @@ export const AdminInquiries: React.FC<AdminInquiriesProps> = ({
                   <span className="text-zinc-400 block font-mono">Estimated Budget:</span>
                   <span className="text-emerald-400 font-mono">{selectedInquiry.budget}</span>
                 </div>
+                {selectedInquiry.timeline && (
+                  <div>
+                    <span className="text-zinc-400 block font-mono">Preferred Timeline:</span>
+                    <span className="text-cyan-300 font-mono">{selectedInquiry.timeline}</span>
+                  </div>
+                )}
                 {selectedInquiry.company && (
-                  <div className="col-span-2">
+                  <div className={selectedInquiry.timeline ? '' : 'col-span-2'}>
                     <span className="text-zinc-400 block font-mono">Company:</span>
                     <span className="text-zinc-200">{selectedInquiry.company}</span>
                   </div>

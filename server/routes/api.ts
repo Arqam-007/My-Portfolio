@@ -518,12 +518,69 @@ router.post('/upload/portrait', requireAuth, (req: AuthenticatedRequest, res: Re
   }
 });
 
+router.post('/upload/project-image', requireAuth, (req: AuthenticatedRequest, res: Response) => {
+  try {
+    const { image, filename } = req.body || {};
+    if (!image || typeof image !== 'string') {
+      res.status(400).json({ error: 'Image data or URL is required' });
+      return;
+    }
+
+    let finalUrl = image;
+
+    if (image.startsWith('data:image/')) {
+      const matches = image.match(/^data:image\/([a-zA-Z0-9+]+);base64,(.+)$/);
+      if (!matches) {
+        res.status(400).json({ error: 'Invalid base64 image data' });
+        return;
+      }
+
+      const extension = matches[1].replace('jpeg', 'jpg');
+      const base64Data = matches[2];
+      const buffer = Buffer.from(base64Data, 'base64');
+
+      const projectsAssetsDir = path.resolve(__dirname, '../../public/assets/projects');
+      if (!fs.existsSync(projectsAssetsDir)) {
+        fs.mkdirSync(projectsAssetsDir, { recursive: true });
+      }
+
+      const safeBaseName = filename
+        ? filename.replace(/[^a-zA-Z0-9_-]/g, '_').toLowerCase().slice(0, 30)
+        : 'project';
+      const timestamp = Date.now();
+      const generatedFilename = `${safeBaseName}-${timestamp}.${extension === 'png' ? 'png' : 'jpg'}`;
+      fs.writeFileSync(path.join(projectsAssetsDir, generatedFilename), buffer);
+
+      // Also mirror to dist/assets/projects if built
+      const distProjectsDir = path.resolve(__dirname, '../../dist/assets/projects');
+      try {
+        if (!fs.existsSync(distProjectsDir)) {
+          fs.mkdirSync(distProjectsDir, { recursive: true });
+        }
+        fs.writeFileSync(path.join(distProjectsDir, generatedFilename), buffer);
+      } catch {
+        // If dist folder doesn't exist yet, ignore
+      }
+
+      finalUrl = `/assets/projects/${generatedFilename}`;
+    }
+
+    res.json({
+      message: 'Project image uploaded successfully!',
+      imageUrl: finalUrl
+    });
+  } catch (err: any) {
+    console.error('Error uploading project image:', err);
+    res.status(500).json({ error: err.message || 'Failed to process project image upload' });
+  }
+});
+
 /* ==========================================================================
    CONTACT INQUIRIES
    ========================================================================== */
 
 router.post('/contact', simpleRateLimit(5, 60000), (req: Request, res: Response) => {
-  const { name, email, company, projectType, budget, message } = req.body || {};
+  const { name, email, company, projectType, budget, timeline, message } = req.body || {};
 
   if (!name || !email || !message) {
     res.status(400).json({ error: 'Name, email, and message are required.' });
@@ -541,8 +598,9 @@ router.post('/contact', simpleRateLimit(5, 60000), (req: Request, res: Response)
     name: name.trim(),
     email: email.trim().toLowerCase(),
     company: company ? company.trim() : '',
-    projectType: projectType || 'Web Application',
+    projectType: projectType || 'Web Development',
     budget: budget || '$5,000 - $10,000',
+    timeline: timeline ? timeline.trim() : '',
     message: message.trim()
   });
 

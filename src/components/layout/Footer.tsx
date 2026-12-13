@@ -1,5 +1,5 @@
 import React from 'react';
-import { Github, Linkedin, ExternalLink, Terminal, ArrowUp } from 'lucide-react';
+import { Github, Linkedin, ExternalLink, Lock, ArrowUp } from 'lucide-react';
 import { SiteSettings } from '../../types/index.ts';
 
 interface FooterProps {
@@ -15,60 +15,60 @@ export const Footer: React.FC<FooterProps> = ({ settings, onNavigateAdmin }) => 
   };
 
   return (
-    <footer className="border-t border-white/[0.08] bg-[#07080b] py-14 relative">
+    <footer className="border-t border-[var(--border-line)] bg-[var(--bg-ink)] py-14 text-[#F3F0E8]/70">
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-        <div className="flex flex-col md:flex-row items-start md:items-center justify-between gap-8 pb-12 border-b border-white/[0.06]">
-          {/* Brand info */}
-          <div className="space-y-2 max-w-sm">
-            <div className="flex items-center gap-2">
-              <span className="font-display font-bold text-white text-lg tracking-wider">
-                {settings?.name || 'ARQAM BUTT'}
+        {/* Top Footer Strip: Branding & Back to top */}
+        <div className="flex flex-col md:flex-row items-start md:items-center justify-between gap-6 pb-10 border-b border-[#F3F0E8]/10">
+          <div className="space-y-1.5">
+            <div className="flex items-center gap-3">
+              <span className="font-display font-extrabold text-[#F3F0E8] text-lg tracking-wider uppercase">
+                {settings?.name || 'Arqam Butt'}
               </span>
-              <span className="text-zinc-600">·</span>
-              <span className="text-xs font-mono text-indigo-400">
-                {settings?.title || 'Software Engineer'}
+              <span className="text-[#F3F0E8]/35" aria-hidden="true">/</span>
+              <span className="text-xs font-mono text-[var(--accent-lime)] uppercase tracking-wider">
+                Software Engineer
               </span>
             </div>
-            <p className="text-xs text-zinc-400 leading-relaxed font-normal">
-              Designing and engineering scalable digital systems, cross-platform mobile apps, and robust cloud infrastructure for international clients.
+            <p className="text-xs text-[#F3F0E8]/65 max-w-md leading-relaxed">
+              Engineering web applications, mobile platforms, backend systems, and cloud infrastructure for businesses worldwide.
             </p>
           </div>
 
-          {/* Quick Links */}
-          <div className="flex flex-wrap items-center gap-6 text-xs font-medium text-zinc-400">
-            <a href="#about" className="hover:text-white transition-colors">
-              About
-            </a>
-            <a href="#services" className="hover:text-white transition-colors">
-              Services
-            </a>
-            <a href="#projects" className="hover:text-white transition-colors">
-              Projects
-            </a>
-            <a href="#skills" className="hover:text-white transition-colors">
-              Skills
-            </a>
-            <a href="#process" className="hover:text-white transition-colors">
-              Process
-            </a>
-            <a href="#testimonials" className="hover:text-white transition-colors">
-              Testimonials
-            </a>
-            <a href="#contact" className="hover:text-white transition-colors">
-              Contact
-            </a>
-          </div>
+          {/* Back to top button */}
+          <button
+            onClick={scrollToTop}
+            className="inline-flex items-center gap-2 px-3.5 py-2 rounded-lg bg-[var(--bg-ink-soft)] hover:bg-[var(--accent-lime)] border border-[#F3F0E8]/14 hover:border-[var(--accent-lime)] text-xs font-mono text-[#F3F0E8]/80 hover:text-[var(--bg-ink)] transition-all cursor-pointer"
+          >
+            <span>Back to top</span>
+            <ArrowUp className="w-3.5 h-3.5" />
+          </button>
+        </div>
 
-          {/* Social and Top */}
+        {/* Middle Footer Strip: Navigation & Socials */}
+        <div className="py-8 flex flex-col md:flex-row items-start md:items-center justify-between gap-6 border-b border-[#F3F0E8]/10">
+          {/* Quick Nav Links */}
+          <nav className="flex flex-wrap items-center gap-x-7 gap-y-2 text-xs font-mono" aria-label="Footer Navigation">
+            <a href="#services" className="text-[#F3F0E8]/75 hover:text-[var(--accent-lime)] transition-colors">
+              <span>Services</span>
+            </a>
+            <a href="#projects" className="text-[#F3F0E8]/75 hover:text-[var(--accent-lime)] transition-colors">
+              <span>Projects</span>
+            </a>
+            <a href="#contact" className="text-[#F3F0E8]/75 hover:text-[var(--accent-lime)] transition-colors">
+              <span>Contact</span>
+            </a>
+          </nav>
+
+          {/* Social / External Links */}
           <div className="flex items-center gap-3">
             {settings?.fiverrUrl && (
               <a
                 href={settings.fiverrUrl}
                 target="_blank"
                 rel="noopener noreferrer"
-                className="px-2.5 py-1.5 rounded-lg bg-[#1dbf73]/10 hover:bg-[#1dbf73]/20 border border-[#1dbf73]/20 text-[#1dbf73] text-xs font-semibold flex items-center gap-1 transition-colors"
+                className="px-3 py-1.5 rounded-lg bg-[var(--accent-lime)]/12 hover:bg-[var(--accent-lime)] border border-[var(--accent-lime)]/30 text-[var(--accent-lime)] hover:text-[var(--bg-ink)] text-xs font-mono font-semibold flex items-center gap-1.5 transition-all"
               >
-                <span>Fiverr</span>
+                <span>Fiverr Pro</span>
                 <ExternalLink className="w-3 h-3" />
               </a>
             )}
@@ -77,10 +77,10 @@ export const Footer: React.FC<FooterProps> = ({ settings, onNavigateAdmin }) => 
                 href={settings.githubUrl}
                 target="_blank"
                 rel="noopener noreferrer"
-                className="p-2 text-zinc-400 hover:text-white rounded-lg hover:bg-white/5 transition-colors"
-                title="GitHub"
+                className="p-2 text-[#F3F0E8]/70 hover:text-[var(--bg-ink)] rounded-lg bg-[var(--bg-ink-soft)] hover:bg-[var(--accent-lime)] border border-[#F3F0E8]/14 hover:border-[var(--accent-lime)] transition-all"
+                title="GitHub Repositories"
               >
-                <Github className="w-4 h-4" />
+                <Github className="w-3.5 h-3.5" />
               </a>
             )}
             {settings?.linkedinUrl && (
@@ -88,35 +88,30 @@ export const Footer: React.FC<FooterProps> = ({ settings, onNavigateAdmin }) => 
                 href={settings.linkedinUrl}
                 target="_blank"
                 rel="noopener noreferrer"
-                className="p-2 text-zinc-400 hover:text-white rounded-lg hover:bg-white/5 transition-colors"
-                title="LinkedIn"
+                className="p-2 text-[#F3F0E8]/70 hover:text-[var(--bg-ink)] rounded-lg bg-[var(--bg-ink-soft)] hover:bg-[var(--accent-lime)] border border-[#F3F0E8]/14 hover:border-[var(--accent-lime)] transition-all"
+                title="LinkedIn Profile"
               >
-                <Linkedin className="w-4 h-4" />
+                <Linkedin className="w-3.5 h-3.5" />
               </a>
             )}
-            <button
-              onClick={scrollToTop}
-              className="p-2 text-zinc-400 hover:text-white rounded-lg hover:bg-white/5 transition-colors ml-2"
-              title="Back to top"
-            >
-              <ArrowUp className="w-4 h-4" />
-            </button>
           </div>
         </div>
 
-        {/* Bottom copyright and admin access */}
-        <div className="pt-8 flex flex-col sm:flex-row items-center justify-between gap-4 text-xs font-mono text-zinc-500">
+        {/* Bottom Bar: Copyright & Intentional Admin Access */}
+        <div className="pt-8 flex flex-col sm:flex-row items-center justify-between gap-4 text-xs font-mono text-[#F3F0E8]/50">
           <div>
-            © {currentYear} {settings?.name || 'Arqam Butt'}. All rights reserved.
+            © {currentYear} Arqam Butt. Designed & developed with editorial precision.
           </div>
 
-          <div className="flex items-center gap-4">
+          {/* Intentional Admin Access Button */}
+          <div className="flex items-center gap-3">
             <button
               onClick={onNavigateAdmin}
-              className="inline-flex items-center gap-2 px-3 py-1.5 rounded-lg bg-white/[0.03] hover:bg-white/[0.08] text-zinc-400 hover:text-white border border-white/5 hover:border-indigo-500/30 transition-all font-mono text-xs shadow-sm"
+              className="inline-flex items-center gap-2 px-3 py-1.5 rounded-lg bg-[var(--bg-ink-soft)] hover:bg-[#27281F] border border-[#F3F0E8]/14 hover:border-[var(--accent-lime)]/50 text-[#F3F0E8]/75 hover:text-[#F3F0E8] transition-colors cursor-pointer group"
+              title="Open CMS and administrative dashboard"
             >
-              <Terminal className="w-3.5 h-3.5 text-indigo-400" />
-              <span>Admin Console</span>
+              <Lock className="w-3 h-3 text-[var(--accent-lime)] group-hover:scale-110 transition-transform" />
+              <span className="text-[11px] tracking-wide">CMS & Admin Portal</span>
             </button>
           </div>
         </div>

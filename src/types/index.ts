@@ -61,6 +61,7 @@ export interface Inquiry {
   company?: string;
   projectType: string;
   budget: string;
+  timeline?: string;
   message: string;
   status: 'New' | 'Contacted' | 'In Progress' | 'Completed' | 'Archived';
   createdAt: string;

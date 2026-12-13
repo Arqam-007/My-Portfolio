@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useRef } from 'react';
 import {
   Plus,
   Pencil,
@@ -9,9 +9,13 @@ import {
   X,
   AlertTriangle,
   Layers,
-  Sparkles
+  Sparkles,
+  Upload,
+  Image as ImageIcon,
+  Loader2
 } from 'lucide-react';
 import { Project } from '../../types/index.ts';
+import { api } from '../../services/api.ts';
 
 interface AdminProjectsProps {
   projects: Project[];
@@ -30,6 +34,11 @@ export const AdminProjects: React.FC<AdminProjectsProps> = ({
   const [deletingId, setDeletingId] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [uploadingMainImage, setUploadingMainImage] = useState(false);
+  const [uploadingGalleryImage, setUploadingGalleryImage] = useState(false);
+
+  const mainFileInputRef = useRef<HTMLInputElement>(null);
+  const galleryFileInputRef = useRef<HTMLInputElement>(null);
 
   // Form states
   const [formData, setFormData] = useState({

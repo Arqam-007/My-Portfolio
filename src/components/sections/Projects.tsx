@@ -2,10 +2,9 @@ import React, { useState } from 'react';
 import {
   ExternalLink,
   Github,
-  ArrowRight,
+  ArrowUpRight,
   Search,
-  Sparkles,
-  Layers
+  Eye
 } from 'lucide-react';
 import { Project } from '../../types/index.ts';
 import { ProjectDevice } from '../devices/ProjectDevice.tsx';
@@ -13,37 +12,25 @@ import { CaseStudyModal } from '../modals/CaseStudyModal.tsx';
 
 interface ProjectsProps {
   projects: Project[];
-  highlightCategory?: string | null;
 }
 
-const CATEGORIES = [
-  'All',
-  'Web',
-  'Mobile',
-  'Backend',
-  'SaaS',
-  'DevOps',
-  'AI',
-  'E-commerce',
-  'Unity'
-];
-
-export const Projects: React.FC<ProjectsProps> = ({ projects = [], highlightCategory }) => {
-  const [selectedCategory, setSelectedCategory] = useState<string>(highlightCategory || 'All');
+export const Projects: React.FC<ProjectsProps> = ({ projects = [] }) => {
+  const [selectedCategory, setSelectedCategory] = useState<string>('All');
   const [searchQuery, setSearchQuery] = useState<string>('');
   const [activeModalProject, setActiveModalProject] = useState<Project | null>(null);
 
-  // Sync if highlightCategory changes from constellation click
-  React.useEffect(() => {
-    if (highlightCategory) {
-      setSelectedCategory(highlightCategory);
-    }
-  }, [highlightCategory]);
+  const safeProjects = Array.isArray(projects)
+    ? projects
+        .filter((p) => p && p.published !== false)
+        .sort((a, b) => (a.displayOrder ?? 99) - (b.displayOrder ?? 99))
+    : [];
 
-  const safeProjects = Array.isArray(projects) ? projects : [];
+  const categories = [
+    'All',
+    ...Array.from(new Set(safeProjects.map((p) => p.category || 'Web')))
+  ];
 
   const filteredProjects = safeProjects.filter((p) => {
-    if (!p) return false;
     const category = p.category || 'Web';
     const title = p.title || '';
     const description = p.description || '';
@@ -64,47 +51,42 @@ export const Projects: React.FC<ProjectsProps> = ({ projects = [], highlightCate
   });
 
   const handleContactClick = () => {
-    try {
-      const contactElem = document.getElementById('contact');
-      if (contactElem) {
-        contactElem.scrollIntoView({ behavior: 'smooth' });
-      }
-    } catch {
-      // scroll fallback
+    const contactElem = document.getElementById('contact');
+    if (contactElem) {
+      contactElem.scrollIntoView({ behavior: 'smooth' });
     }
   };
 
   return (
-    <section id="projects" className="py-24 relative border-t border-white/[0.06] bg-[#08090d]">
+    <section id="projects" className="py-24 relative border-t border-[var(--border-line)] bg-[var(--bg-main)]">
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
         {/* Section Header */}
-        <div className="flex flex-col md:flex-row md:items-end justify-between mb-12 gap-4">
+        <div className="flex flex-col md:flex-row md:items-end justify-between mb-16 gap-6">
           <div>
-            <div className="flex items-center gap-2 text-xs font-mono text-indigo-400 tracking-wider uppercase mb-2">
-              <span className="w-1.5 h-1.5 rounded-full bg-indigo-500" />
-              <span>3D Device Showcase</span>
+            <div className="flex items-center gap-2 text-xs font-mono text-[var(--accent-primary)] uppercase tracking-widest mb-3 font-semibold">
+              <span>Projects</span>
             </div>
-            <h2 className="text-3xl sm:text-4xl lg:text-5xl font-extrabold font-display text-white tracking-tight">
-              Featured Engineering Projects
+            <h2 className="text-3xl sm:text-4xl lg:text-5xl font-extrabold font-display text-[var(--text-primary)] tracking-tight text-balance">
+              Featured Projects & Systems
             </h2>
           </div>
-          <p className="text-sm sm:text-base text-zinc-400 max-w-md font-normal leading-relaxed">
-            Scalable digital products presented inside interactive 3D device frames, engineered for performance and international clients.
+          <p className="text-sm sm:text-base text-[var(--text-secondary)] max-w-md font-normal leading-relaxed">
+            Real software systems engineered for funded startups, commercial platforms, and international clients worldwide.
           </p>
         </div>
 
         {/* Filter Controls Bar */}
-        <div className="flex flex-col lg:flex-row items-stretch lg:items-center justify-between gap-4 mb-12">
+        <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-4 mb-12 pb-6 border-b border-[var(--border-line)]">
           {/* Category Tabs */}
-          <div className="flex items-center gap-1.5 p-1.5 bg-white/[0.03] border border-white/[0.08] rounded-xl overflow-x-auto">
-            {CATEGORIES.map((cat) => (
+          <div className="flex items-center gap-1.5 overflow-x-auto pb-1 sm:pb-0">
+            {categories.map((cat) => (
               <button
                 key={cat}
                 onClick={() => setSelectedCategory(cat)}
-                className={`px-3.5 py-1.5 text-xs font-mono font-medium rounded-lg whitespace-nowrap transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 ${
+                className={`px-3.5 py-1.5 text-xs font-mono rounded-lg transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
                   selectedCategory === cat
-                    ? 'bg-indigo-600 text-white shadow-sm shadow-indigo-600/30'
-                    : 'text-zinc-400 hover:text-white hover:bg-white/5'
+                    ? 'bg-[var(--bg-ink)] text-[var(--accent-lime)] font-semibold border border-[var(--bg-ink)]'
+                    : 'bg-[var(--bg-surface)] text-[var(--text-secondary)] hover:text-[var(--text-primary)] border border-[var(--border-line)] hover:border-[var(--accent-primary)]/40'
                 }`}
               >
                 {cat}
@@ -113,22 +95,22 @@ export const Projects: React.FC<ProjectsProps> = ({ projects = [], highlightCate
           </div>
 
           {/* Search Box */}
-          <div className="relative min-w-[240px]">
-            <Search className="w-4 h-4 text-zinc-500 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+          <div className="relative min-w-[220px]">
+            <Search className="w-3.5 h-3.5 text-[var(--text-muted)] absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
             <input
               type="text"
-              placeholder="Search tech or project..."
+              placeholder="Search by tech or title..."
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
-              className="w-full bg-white/[0.03] border border-white/[0.08] rounded-xl pl-9 pr-4 py-2 text-xs font-mono text-white placeholder-zinc-500 focus:outline-none focus:border-indigo-500 transition-colors"
+              className="w-full bg-[var(--bg-surface)] border border-[var(--border-line)] rounded-lg pl-8 pr-3 py-1.5 text-xs font-mono text-[var(--text-primary)] placeholder-[var(--text-muted)] focus:outline-none focus:border-[var(--accent-primary)] transition-colors"
             />
           </div>
         </div>
 
-        {/* Projects 3D Device Showcase Grid */}
+        {/* Projects List */}
         {filteredProjects.length === 0 ? (
-          <div className="p-12 text-center border border-white/5 rounded-2xl bg-white/[0.01]">
-            <p className="text-sm text-zinc-400">
+          <div className="p-12 text-center border border-[var(--border-subtle)] rounded-2xl bg-[var(--bg-surface)]">
+            <p className="text-sm text-[var(--text-secondary)]">
               No projects found matching the selected criteria.
             </p>
             <button
@@ -136,106 +118,119 @@ export const Projects: React.FC<ProjectsProps> = ({ projects = [], highlightCate
                 setSelectedCategory('All');
                 setSearchQuery('');
               }}
-              className="mt-3 text-xs font-mono text-indigo-400 hover:underline"
+              className="mt-3 text-xs font-mono font-semibold text-[var(--accent-primary)] hover:underline cursor-pointer"
             >
               Reset filters
             </button>
           </div>
         ) : (
-          <div className="grid grid-cols-1 lg:grid-cols-2 gap-10">
-            {filteredProjects.map((project) => {
+          <div className="space-y-12">
+            {filteredProjects.map((project, idx) => {
+              const isEven = idx % 2 === 0;
               const techs = Array.isArray(project.technologies) ? project.technologies : [];
-              const deviceType = project.deviceType || (project.category === 'Mobile' ? 'mobile' : project.category === 'SaaS' ? 'desktop' : 'laptop');
+              const device = project.deviceType || (project.category === 'Mobile' ? 'mobile' : 'laptop');
 
               return (
                 <div
-                  key={project.id}
-                  className="group relative bg-[#0c0e15] border border-white/[0.08] hover:border-indigo-500/40 rounded-3xl p-6 sm:p-8 transition-all duration-300 flex flex-col justify-between shadow-2xl overflow-hidden"
+                  key={project.id || project.slug}
+                  className="editorial-card rounded-2xl overflow-hidden"
                 >
-                  {/* Subtle Background Glow */}
-                  <div className="absolute top-0 right-0 w-48 h-48 bg-indigo-600/5 group-hover:bg-indigo-600/10 rounded-full blur-3xl pointer-events-none transition-all" />
-
-                  <div>
-                    {/* Top Meta Bar */}
-                    <div className="flex items-center justify-between mb-6">
-                      <div className="flex items-center gap-2 text-xs font-mono text-zinc-400">
-                        <span className="text-indigo-400 font-semibold">{project.category || 'Web'}</span>
-                        <span>·</span>
-                        <span>{project.clientType || 'International Client'}</span>
-                      </div>
-
-                      {project.featured && (
-                        <span className="text-[10px] font-mono uppercase tracking-wider bg-indigo-500/20 text-indigo-300 border border-indigo-500/30 px-2 py-0.5 rounded-full">
-                          Featured
-                        </span>
-                      )}
-                    </div>
-
-                    {/* Interactive 3D Realistic Device Presentation */}
+                  <div className="grid grid-cols-1 lg:grid-cols-12 items-center">
+                    {/* Device Showcase Column */}
                     <div
-                      className="cursor-pointer mb-6"
-                      onClick={() => setActiveModalProject(project)}
+                      className={`lg:col-span-7 p-6 sm:p-10 flex items-center justify-center bg-[var(--bg-secondary)] border-b lg:border-b-0 ${
+                        isEven
+                          ? 'lg:border-r border-[var(--border-subtle)]'
+                          : 'lg:order-2 lg:border-l border-[var(--border-subtle)]'
+                      }`}
                     >
                       <ProjectDevice
-                        type={deviceType}
+                        type={device}
                         image={project.mainImage}
                         title={project.title}
-                        className="py-2"
+                        className="w-full"
                       />
                     </div>
 
-                    {/* Title */}
-                    <h3
-                      onClick={() => setActiveModalProject(project)}
-                      className="text-2xl font-bold font-display text-white group-hover:text-indigo-200 transition-colors cursor-pointer mb-2"
+                    {/* Project Details Column */}
+                    <div
+                      className={`lg:col-span-5 p-6 sm:p-8 flex flex-col justify-between space-y-6 ${
+                        isEven ? '' : 'lg:order-1'
+                      }`}
                     >
-                      {project.title}
-                    </h3>
+                      <div className="space-y-4">
+                        {/* Unboxed Metadata Header */}
+                        <div className="flex items-center gap-2 text-xs font-mono text-[var(--accent-primary)]">
+                          <span className="font-semibold">{project.category}</span>
+                          <span className="text-[var(--text-muted)]" aria-hidden="true">·</span>
+                          <span className="text-[var(--text-secondary)]">{project.clientType || 'Commercial Platform'}</span>
+                        </div>
 
-                    {/* Short Description */}
-                    <p className="text-sm text-zinc-400 leading-relaxed mb-4">
-                      {project.description}
-                    </p>
+                        {/* Title */}
+                        <h3 className="text-2xl font-bold font-display text-[var(--text-primary)]">
+                          {project.title}
+                        </h3>
 
-                    {/* Technologies (Unboxed clean text) */}
-                    <div className="text-xs font-mono text-indigo-300/90 leading-relaxed mb-6">
-                      {techs.length > 0 ? techs.join(' · ') : 'Full-Stack'}
-                    </div>
-                  </div>
+                        {/* Description */}
+                        <p className="text-sm text-[var(--text-secondary)] leading-relaxed">
+                          {project.description}
+                        </p>
 
-                  {/* Actions & Links */}
-                  <div className="pt-4 border-t border-white/[0.06] flex items-center justify-between">
-                    <button
-                      onClick={() => setActiveModalProject(project)}
-                      className="inline-flex items-center gap-1.5 text-xs font-semibold text-white group-hover:text-indigo-400 transition-colors"
-                    >
-                      <span>Explore Case Study</span>
-                      <ArrowRight className="w-3.5 h-3.5 group-hover:translate-x-1 transition-transform" />
-                    </button>
+                        {/* Key Results / Metrics */}
+                        {project.results && (
+                          <div className="p-3.5 rounded-xl bg-[var(--bg-main)] border border-[var(--border-subtle)] text-xs text-[var(--text-primary)] leading-relaxed">
+                            <span className="font-mono text-[var(--accent-primary)] font-semibold block mb-1">
+                              Outcome & Performance:
+                            </span>
+                            {project.results}
+                          </div>
+                        )}
 
-                    <div className="flex items-center gap-2">
-                      {project.demoUrl && (
-                        <a
-                          href={project.demoUrl}
-                          target="_blank"
-                          rel="noopener noreferrer"
-                          title="Open Live Preview"
-                          className="p-2 text-zinc-400 hover:text-white rounded-lg hover:bg-white/10 transition-colors"
+                        {/* Tech Stack */}
+                        <div className="pt-2">
+                          <div className="text-[11px] font-mono text-[var(--text-muted)] uppercase tracking-wider mb-1.5">
+                            Core Technologies
+                          </div>
+                          <div className="text-xs font-mono text-[var(--text-secondary)] leading-relaxed">
+                            {techs.join(' · ')}
+                          </div>
+                        </div>
+                      </div>
+
+                      {/* Action Links */}
+                      <div className="pt-4 border-t border-[var(--border-subtle)] flex flex-wrap items-center gap-4">
+                        <button
+                          onClick={() => setActiveModalProject(project)}
+                          className="btn-lime inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg text-xs font-mono font-semibold cursor-pointer"
                         >
-                          <ExternalLink className="w-4 h-4" />
-                        </a>
-                      )}
-                      {project.githubUrl && (
-                        <a
-                          href={project.githubUrl}
-                          target="_blank"
-                          rel="noopener noreferrer"
-                          title="View Repository"
-                          className="p-2 text-zinc-400 hover:text-white rounded-lg hover:bg-white/10 transition-colors"
-                        >
-                          <Github className="w-4 h-4" />
-                        </a>
-                      )}
+                          <Eye className="w-3.5 h-3.5" />
+                          <span>View Full Case Study</span>
+                        </button>
+
+                        {project.demoUrl && (
+                          <a
+                            href={project.demoUrl}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="inline-flex items-center gap-1 text-xs font-mono font-medium text-[var(--text-secondary)] hover:text-[var(--accent-primary)] transition-colors"
+                          >
+                            <span>Live Demo</span>
+                            <ExternalLink className="w-3 h-3" />
+                          </a>
+                        )}
+
+                        {project.githubUrl && (
+                          <a
+                            href={project.githubUrl}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="inline-flex items-center gap-1 text-xs font-mono font-medium text-[var(--text-secondary)] hover:text-[var(--accent-primary)] transition-colors"
+                          >
+                            <Github className="w-3 h-3" />
+                            <span>Code</span>
+                          </a>
+                        )}
+                      </div>
                     </div>
                   </div>
                 </div>
@@ -245,12 +240,14 @@ export const Projects: React.FC<ProjectsProps> = ({ projects = [], highlightCate
         )}
       </div>
 
-      {/* Cinematic 3D Case Study Modal */}
-      <CaseStudyModal
-        project={activeModalProject}
-        onClose={() => setActiveModalProject(null)}
-        onContactClick={handleContactClick}
-      />
+      {/* Case Study Modal */}
+      {activeModalProject && (
+        <CaseStudyModal
+          project={activeModalProject}
+          onClose={() => setActiveModalProject(null)}
+          onContactClick={handleContactClick}
+        />
+      )}
     </section>
   );
 };

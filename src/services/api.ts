@@ -254,6 +254,13 @@ export const api = {
     });
   },
 
+  uploadProjectImage: async (image: string, filename?: string) => {
+    return request<{ message: string; imageUrl: string }>('/upload/project-image', {
+      method: 'POST',
+      body: JSON.stringify({ image, filename })
+    });
+  },
+
   getAbout: async () => {
     return request<{ about: AboutData }>('/about');
   },

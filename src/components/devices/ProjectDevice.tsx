@@ -25,8 +25,8 @@ export const ProjectDevice: React.FC<ProjectDeviceProps> = ({
     const centerX = rect.width / 2;
     const centerY = rect.height / 2;
 
-    const rotateX = ((y - centerY) / centerY) * -6; // max 6 deg tilt
-    const rotateY = ((x - centerX) / centerX) * 6;
+    const rotateX = ((y - centerY) / centerY) * -4; // Restrained 4 deg tilt max
+    const rotateY = ((x - centerX) / centerX) * 4;
     setRotate({ x: rotateX, y: rotateY });
   };
 
@@ -39,7 +39,7 @@ export const ProjectDevice: React.FC<ProjectDeviceProps> = ({
   const fallbackImage = 'https://images.unsplash.com/photo-1551288049-bebda4e38f71?auto=format&fit=crop&w=1200&q=80';
   const displayImage = image || fallbackImage;
 
-  // 1. MOBILE SMARTPHONE MOCKUP
+  // 1. MOBILE SMARTPHONE MOCKUP (Realistic iPhone Pro chassis)
   if (type === 'mobile') {
     return (
       <div
@@ -47,26 +47,28 @@ export const ProjectDevice: React.FC<ProjectDeviceProps> = ({
         onMouseMove={handleMouseMove}
         onMouseEnter={handleMouseEnter}
         onMouseLeave={handleMouseLeave}
-        className={`relative perspective-1000 flex items-center justify-center p-4 select-none ${className}`}
+        className={`relative flex items-center justify-center p-2 select-none ${className}`}
+        style={{ perspective: '1000px' }}
       >
         <div
-          className="relative w-[240px] sm:w-[280px] aspect-[9/19] rounded-[42px] p-2.5 bg-gradient-to-b from-zinc-700 via-zinc-900 to-black shadow-2xl shadow-indigo-950/40 border border-white/20 transition-transform duration-200 ease-out will-change-transform"
+          className="relative w-[240px] sm:w-[270px] aspect-[9/19] rounded-[44px] p-3 bg-[#1C1D16] shadow-[0_24px_50px_-16px_rgba(20,21,15,0.38)] border border-[#14150F]/35 transition-transform duration-200 ease-out will-change-transform"
           style={{
-            transform: `perspective(1000px) rotateX(${rotate.x}deg) rotateY(${rotate.y}deg) scale3d(${isHovered ? 1.02 : 1}, ${isHovered ? 1.02 : 1}, 1)`
+            transform: `rotateX(${rotate.x}deg) rotateY(${rotate.y}deg)`
           }}
         >
           {/* Inner bezel */}
-          <div className="relative w-full h-full rounded-[34px] overflow-hidden bg-black border border-white/10 flex flex-col">
+          <div className="relative w-full h-full rounded-[34px] overflow-hidden bg-[#14150F] border border-black/80 flex flex-col">
             {/* Dynamic Island Pill */}
             <div className="absolute top-2.5 left-1/2 -translate-x-1/2 z-20 w-20 h-5 bg-black rounded-full border border-white/10 flex items-center justify-end px-2">
-              <span className="w-2 h-2 rounded-full bg-indigo-500/80" />
+              <span className="w-1.5 h-1.5 rounded-full bg-[#C8FF3D]/80" />
             </div>
 
             {/* Screen Content */}
             <img
               src={displayImage}
               alt={title}
-              className="w-full h-full object-cover object-top"
+              referrerPolicy="no-referrer"
+              className="w-full h-full object-cover object-top transition-transform duration-500 hover:scale-105"
               loading="lazy"
             />
 
@@ -81,119 +83,53 @@ export const ProjectDevice: React.FC<ProjectDeviceProps> = ({
     );
   }
 
-  // 2. DESKTOP MONITOR MOCKUP
-  if (type === 'desktop') {
-    return (
-      <div
-        ref={containerRef}
-        onMouseMove={handleMouseMove}
-        onMouseEnter={handleMouseEnter}
-        onMouseLeave={handleMouseLeave}
-        className={`relative perspective-1000 flex flex-col items-center justify-center p-2 select-none ${className}`}
-      >
-        <div
-          className="relative w-full max-w-[560px] aspect-[16/10] rounded-xl p-2 bg-gradient-to-b from-zinc-700 via-zinc-900 to-black shadow-2xl shadow-indigo-950/40 border border-white/20 transition-transform duration-200 ease-out will-change-transform flex flex-col"
-          style={{
-            transform: `perspective(1000px) rotateX(${rotate.x}deg) rotateY(${rotate.y}deg) scale3d(${isHovered ? 1.02 : 1}, ${isHovered ? 1.02 : 1}, 1)`
-          }}
-        >
-          {/* Screen Display */}
-          <div className="relative w-full h-full rounded-lg overflow-hidden bg-black border border-white/10">
-            {/* Camera dot */}
-            <div className="absolute top-1 left-1/2 -translate-x-1/2 w-1.5 h-1.5 bg-black rounded-full border border-white/20 z-20" />
-
-            <img
-              src={displayImage}
-              alt={title}
-              className="w-full h-full object-cover object-top"
-              loading="lazy"
-            />
-
-            <div className="absolute inset-0 bg-gradient-to-tr from-transparent via-white/[0.03] to-transparent pointer-events-none" />
-          </div>
-
-          {/* Monitor Chin / Logo */}
-          <div className="h-4 flex items-center justify-center">
-            <div className="w-1.5 h-1.5 rounded-full bg-zinc-600" />
-          </div>
-        </div>
-
-        {/* Monitor Stand */}
-        <div className="w-16 h-8 bg-gradient-to-b from-zinc-700 to-zinc-900 border-x border-white/10 shadow-md" />
-        <div className="w-36 h-2 bg-gradient-to-r from-zinc-800 via-zinc-600 to-zinc-800 rounded-full border border-white/10 shadow-lg" />
-      </div>
-    );
-  }
-
-  // 3. TABLET MOCKUP
-  if (type === 'tablet') {
-    return (
-      <div
-        ref={containerRef}
-        onMouseMove={handleMouseMove}
-        onMouseEnter={handleMouseEnter}
-        onMouseLeave={handleMouseLeave}
-        className={`relative perspective-1000 flex items-center justify-center p-3 select-none ${className}`}
-      >
-        <div
-          className="relative w-full max-w-[460px] aspect-[4/3] rounded-[28px] p-2 bg-gradient-to-b from-zinc-700 via-zinc-900 to-black shadow-2xl shadow-indigo-950/40 border border-white/20 transition-transform duration-200 ease-out will-change-transform"
-          style={{
-            transform: `perspective(1000px) rotateX(${rotate.x}deg) rotateY(${rotate.y}deg) scale3d(${isHovered ? 1.02 : 1}, ${isHovered ? 1.02 : 1}, 1)`
-          }}
-        >
-          <div className="relative w-full h-full rounded-[22px] overflow-hidden bg-black border border-white/10">
-            <img
-              src={displayImage}
-              alt={title}
-              className="w-full h-full object-cover object-top"
-              loading="lazy"
-            />
-            <div className="absolute inset-0 bg-gradient-to-tr from-transparent via-white/[0.04] to-transparent pointer-events-none" />
-          </div>
-        </div>
-      </div>
-    );
-  }
-
-  // 4. LAPTOP MOCKUP (Default)
+  // 2. LAPTOP MOCKUP (Realistic MacBook Pro chassis)
   return (
     <div
       ref={containerRef}
       onMouseMove={handleMouseMove}
       onMouseEnter={handleMouseEnter}
       onMouseLeave={handleMouseLeave}
-      className={`relative perspective-1000 flex flex-col items-center justify-center p-2 select-none ${className}`}
+      className={`relative flex flex-col items-center justify-center p-2 select-none ${className}`}
+      style={{ perspective: '1200px' }}
     >
-      {/* Laptop Screen Lid */}
       <div
-        className="relative w-full max-w-[540px] aspect-[16/10] rounded-t-xl rounded-b-sm p-2 bg-gradient-to-b from-zinc-700 via-zinc-900 to-black shadow-2xl shadow-indigo-950/40 border border-white/20 transition-transform duration-200 ease-out will-change-transform"
+        className="relative w-full max-w-[580px] transition-transform duration-200 ease-out will-change-transform"
         style={{
-          transform: `perspective(1000px) rotateX(${rotate.x}deg) rotateY(${rotate.y}deg) scale3d(${isHovered ? 1.02 : 1}, ${isHovered ? 1.02 : 1}, 1)`
+          transform: `rotateX(${rotate.x}deg) rotateY(${rotate.y}deg)`
         }}
       >
-        {/* Screen Display */}
-        <div className="relative w-full h-full rounded-t-lg rounded-b-xs overflow-hidden bg-black border border-white/10">
-          {/* Top Camera Notch */}
-          <div className="absolute top-0.5 left-1/2 -translate-x-1/2 w-8 h-2 bg-black rounded-b-md flex items-center justify-center z-20">
-            <span className="w-1 h-1 rounded-full bg-indigo-500/70" />
+        {/* Screen Display Lid */}
+        <div className="relative aspect-[16/10] rounded-t-2xl p-2.5 sm:p-3 bg-[#1C1D16] border-t border-x border-[#14150F]/30 shadow-[0_24px_48px_-16px_rgba(20,21,15,0.35)] flex flex-col">
+          {/* Bezel inner */}
+          <div className="relative w-full h-full rounded-lg overflow-hidden bg-[#14150F] border border-black">
+            {/* Camera notch */}
+            <div className="absolute top-0 left-1/2 -translate-x-1/2 w-14 h-3 bg-black rounded-b-md z-20 flex items-center justify-center">
+              <span className="w-1.5 h-1.5 rounded-full bg-neutral-800 border border-neutral-700" />
+            </div>
+
+            {/* Screen Content */}
+            <img
+              src={displayImage}
+              alt={title}
+              referrerPolicy="no-referrer"
+              className="w-full h-full object-cover object-top transition-transform duration-500 hover:scale-[1.03]"
+              loading="lazy"
+            />
+
+            {/* Screen Glass Reflection */}
+            <div className="absolute inset-0 bg-gradient-to-tr from-transparent via-white/[0.03] to-transparent pointer-events-none" />
           </div>
-
-          <img
-            src={displayImage}
-            alt={title}
-            className="w-full h-full object-cover object-top"
-            loading="lazy"
-          />
-
-          {/* Light Reflection Sweep */}
-          <div className="absolute inset-0 bg-gradient-to-tr from-transparent via-white/[0.03] to-transparent pointer-events-none" />
         </div>
-      </div>
 
-      {/* Laptop Keyboard Base */}
-      <div className="relative w-[108%] max-w-[580px] h-3 bg-gradient-to-b from-zinc-700 to-zinc-900 rounded-b-xl border-x border-b border-white/20 shadow-xl flex items-center justify-center">
-        {/* Notch opener indent */}
-        <div className="w-16 h-1 bg-zinc-950 rounded-full" />
+        {/* Laptop Base & Lip */}
+        <div className="relative w-full h-3 sm:h-3.5 bg-[#26271F] rounded-b-lg border-b border-x border-[#14150F]/30 flex items-center justify-center shadow-md">
+          {/* Thumb opening groove */}
+          <div className="w-16 h-1 sm:h-1.5 bg-[#14150F] rounded-b-sm border-t border-white/10" />
+        </div>
+
+        {/* Laptop Foot Pads shadow */}
+        <div className="w-[94%] mx-auto h-1.5 bg-[#14150F]/25 blur-xs rounded-full" />
       </div>
     </div>
   );

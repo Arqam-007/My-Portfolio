@@ -20,13 +20,8 @@ import {
 // Layout & Public Portfolio Components
 import { Navbar } from './components/layout/Navbar.tsx';
 import { Hero } from './components/sections/Hero.tsx';
-import { About } from './components/sections/About.tsx';
 import { Services } from './components/sections/Services.tsx';
 import { Projects } from './components/sections/Projects.tsx';
-import { Skills } from './components/sections/Skills.tsx';
-import { Process } from './components/sections/Process.tsx';
-import { ClientTrust } from './components/sections/ClientTrust.tsx';
-import { FiverrCTA } from './components/sections/FiverrCTA.tsx';
 import { Contact } from './components/sections/Contact.tsx';
 import { Footer } from './components/layout/Footer.tsx';
 
@@ -128,6 +123,19 @@ export default function App() {
   useEffect(() => {
     loadContent();
   }, [adminUser]);
+
+  // Sync dynamic SEO title and meta description from CMS settings
+  useEffect(() => {
+    if (settings?.seoTitle) {
+      document.title = settings.seoTitle;
+    }
+    if (settings?.seoDescription) {
+      const metaDesc = document.querySelector('meta[name="description"]');
+      if (metaDesc) {
+        metaDesc.setAttribute('content', settings.seoDescription);
+      }
+    }
+  }, [settings?.seoTitle, settings?.seoDescription]);
 
   // Load admin dashboard data & inquiries when admin is active
   const loadAdminData = async () => {
@@ -358,31 +366,26 @@ export default function App() {
      PUBLIC PORTFOLIO VIEW
      ========================================================================== */
   return (
-    <div className="min-h-screen bg-[#08090d] text-zinc-100 flex flex-col font-sans selection:bg-indigo-500/30 selection:text-indigo-200">
-      {/* Sticky frosted Navbar */}
-      <Navbar
-        settings={settings}
-        onNavigateAdmin={() => {
-          setView('admin');
-          window.location.hash = 'admin';
-        }}
-        isAdminLoggedIn={!!adminUser}
-      />
+    <div className="min-h-screen bg-[var(--bg-main)] text-[var(--text-primary)] flex flex-col font-sans selection:bg-[var(--accent-lime)] selection:text-[var(--text-primary)]">
+      {/* Sticky Editorial Navbar */}
+      <Navbar settings={settings} />
 
-      {/* Main Content Sections */}
+      {/* Main Content Sections: Hero + Services, Projects, Contact */}
       <main className="flex-1">
+        {/* Hero Section */}
         <Hero settings={settings} />
-        <About about={about} settings={settings} />
+
+        {/* 01 — Services */}
         <Services services={services} />
+
+        {/* 02 — Projects */}
         <Projects projects={projects} />
-        <Skills skills={skills} />
-        <Process />
-        <ClientTrust testimonials={testimonials} settings={settings} />
-        <FiverrCTA settings={settings} />
+
+        {/* 03 — Contact */}
         <Contact settings={settings} />
       </main>
 
-      {/* Footer */}
+      {/* Footer with Intentional Admin Access */}
       <Footer
         settings={settings}
         onNavigateAdmin={() => {

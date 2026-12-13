@@ -199,9 +199,10 @@ export const AdminServices: React.FC<AdminServicesProps> = ({
                   >
                     <option value="Globe">Globe (Web)</option>
                     <option value="Smartphone">Smartphone (Mobile)</option>
-                    <option value="Server">Server (Backend)</option>
+                    <option value="Server">Server (Backend & APIs)</option>
                     <option value="Cloud">Cloud (DevOps)</option>
                     <option value="Cpu">Cpu (AI)</option>
+                    <option value="Gamepad2">Gamepad2 (Game Development)</option>
                     <option value="Code2">Code2 (Custom Software)</option>
                   </select>
                 </div>

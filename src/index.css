@@ -1,16 +1,50 @@
 @import "tailwindcss";
 
+@theme {
+  --color-canvas: #F3F0E8;
+  --color-paper: #E9E5DA;
+  --color-surface: #FFFFFF;
+  --color-ink: #14150F;
+  --color-ink-soft: #1C1D16;
+  --color-moss: #4B5E14;
+  --color-lime-accent: #C8FF3D;
+  --color-lime-hover: #BFF02F;
+  --color-lime-edge: #86B21A;
+  --color-mist: #5F5E55;
+}
+
 @layer base {
   :root {
-    --font-display: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;
-    --font-body: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;
+    --font-display: 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+    --font-body: 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
     --font-mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+
+    /* Warm Editorial Stone, Deep Charcoal Ink & Electric Lime Palette */
+    --bg-main: #F3F0E8;
+    --bg-secondary: #E9E5DA;
+    --bg-surface: #FFFFFF;
+    --bg-ink: #14150F;
+    --bg-ink-soft: #1C1D16;
+
+    --text-primary: #14150F;
+    --text-secondary: rgba(20, 21, 15, 0.72);
+    --text-muted: #5F5E55;
+
+    --accent-primary: #4B5E14;
+    --accent-lime: #C8FF3D;
+    --accent-lime-hover: #BFF02F;
+    --accent-lime-edge: #86B21A;
+
+    --border-subtle: rgba(20, 21, 15, 0.08);
+    --border-line: rgba(20, 21, 15, 0.14);
+    --shadow-card: inset 0 1px 0 rgba(255, 255, 255, 0.9), 0 1px 2px rgba(20, 21, 15, 0.05), 0 14px 36px -16px rgba(20, 21, 15, 0.14);
+    --shadow-card-hover: inset 0 1px 0 rgba(255, 255, 255, 0.9), 0 2px 6px rgba(20, 21, 15, 0.06), 0 24px 48px -20px rgba(20, 21, 15, 0.22);
   }
 
   body {
     font-family: var(--font-body);
-    color: #e2e8f0;
-    background-color: #08090d;
+    color: var(--text-primary);
+    background-color: var(--bg-main);
     overflow-x: hidden;
     -webkit-font-smoothing: antialiased;
     -moz-osx-font-smoothing: grayscale;
@@ -18,7 +52,7 @@
 
   h1, h2, h3, h4, .font-display {
     font-family: var(--font-display);
-    letter-spacing: -0.022em;
+    letter-spacing: -0.024em;
     font-feature-settings: "cv02", "cv03", "cv04", "cv11";
   }
 
@@ -29,6 +63,59 @@
   code, pre, .font-mono {
     font-family: var(--font-mono);
   }
+
+  a:focus-visible,
+  button:focus-visible,
+  input:focus-visible,
+  select:focus-visible,
+  textarea:focus-visible {
+    outline: 2px solid var(--text-primary);
+    outline-offset: 2px;
+  }
+}
+
+/* Signature editorial lime highlight underline */
+.editorial-mark {
+  background-image: linear-gradient(var(--accent-lime), var(--accent-lime));
+  background-repeat: no-repeat;
+  background-size: 100% 0.38em;
+  background-position: 0 88%;
+  padding: 0 0.06em;
+  box-decoration-break: clone;
+  -webkit-box-decoration-break: clone;
+}
+
+/* Tactile editorial card elevation */
+.editorial-card {
+  background-color: var(--bg-surface);
+  border: 1px solid var(--border-subtle);
+  box-shadow: var(--shadow-card);
+  transition: transform 200ms cubic-bezier(0.16, 1, 0.3, 1), border-color 200ms ease, box-shadow 200ms ease;
+}
+
+.editorial-card:hover {
+  border-color: rgba(75, 94, 20, 0.35);
+  box-shadow: var(--shadow-card-hover);
+}
+
+/* Primary lime button with crisp ink contrast */
+.btn-lime {
+  background: linear-gradient(180deg, #DCFF70, #C8FF3D);
+  color: #14150F;
+  border: 1px solid rgba(134, 178, 26, 0.55);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.5), 0 3px 0 #95BF20, 0 10px 22px -10px rgba(20, 21, 15, 0.35);
+  transition: transform 150ms cubic-bezier(0.16, 1, 0.3, 1), box-shadow 150ms ease, background 150ms ease;
+}
+
+.btn-lime:hover {
+  background: linear-gradient(180deg, #E2FF85, #BFF02F);
+  transform: translateY(-1px);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.6), 0 4px 0 #95BF20, 0 14px 26px -10px rgba(20, 21, 15, 0.4);
+}
+
+.btn-lime:active {
+  transform: translateY(2px);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.4), 0 1px 0 #95BF20;
 }
 
 /* Custom subtle scrollbar */
@@ -37,34 +124,20 @@
   height: 6px;
 }
 ::-webkit-scrollbar-track {
-  background: #090a0f;
+  background: var(--bg-secondary);
 }
 ::-webkit-scrollbar-thumb {
-  background: #1e293b;
+  background: rgba(20, 21, 15, 0.22);
   border-radius: 3px;
 }
 ::-webkit-scrollbar-thumb:hover {
-  background: #334155;
+  background: rgba(20, 21, 15, 0.38);
 }
 
-/* Subtle glow effects */
-.glow-accent {
-  box-shadow: 0 0 35px -5px rgba(99, 102, 241, 0.15);
-}
-
-.glow-cyan {
-  box-shadow: 0 0 35px -5px rgba(6, 182, 212, 0.15);
-}
-
-.glow-emerald {
-  box-shadow: 0 0 35px -5px rgba(16, 185, 129, 0.15);
-}
-
-/* Noise texture overlay */
+/* Subtle architectural grid texture */
 .bg-grid-pattern {
   background-size: 40px 40px;
-  background-image: 
-    linear-gradient(to right, rgba(255, 255, 255, 0.03) 1px, transparent 1px),
-    linear-gradient(to bottom, rgba(255, 255, 255, 0.03) 1px, transparent 1px);
+  background-image:
+    linear-gradient(to right, rgba(20, 21, 15, 0.04) 1px, transparent 1px),
+    linear-gradient(to bottom, rgba(20, 21, 15, 0.04) 1px, transparent 1px);
 }
-
