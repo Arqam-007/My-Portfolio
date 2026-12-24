@@ -6,15 +6,35 @@ import { db, AdminUser } from './db.ts';
 const COOKIE_NAME = 'mu_admin_token';
 const SESSION_TTL_SECONDS = 7 * 24 * 60 * 60; // 7 days
 
-const JWT_SECRET =
-  process.env.JWT_SECRET && process.env.JWT_SECRET.trim().length >= 16
-    ? process.env.JWT_SECRET.trim()
-    : crypto.randomBytes(32).toString('hex');
+const MIN_PROD_JWT_SECRET_LENGTH = 32;
+let devEphemeralSecret: string | null = null;
 
-if (!process.env.JWT_SECRET && process.env.NODE_ENV === 'production') {
-  console.warn(
-    '[auth] WARNING: JWT_SECRET is not set. Using a temporary per-process secret — admin sessions will reset on restart. Set JWT_SECRET in your Hostinger environment variables.'
-  );
+function getJwtSecret(): string {
+  const configured = (process.env.JWT_SECRET || '').trim();
+  const isProduction = process.env.NODE_ENV === 'production';
+
+  if (configured.length >= MIN_PROD_JWT_SECRET_LENGTH) {
+    return configured;
+  }
+
+  if (isProduction) {
+    throw new Error(
+      `JWT_SECRET is missing or too short in production (minimum ${MIN_PROD_JWT_SECRET_LENGTH} characters). Set a strong random JWT_SECRET in your Hostinger environment variables.`
+    );
+  }
+
+  if (!devEphemeralSecret) {
+    devEphemeralSecret = crypto.randomBytes(32).toString('hex');
+  }
+  return devEphemeralSecret;
+}
+
+/**
+ * Validates authentication environment configuration at server startup (after dotenv.config()).
+ * Fails fast in production if JWT_SECRET is missing or weak. Never logs the secret value.
+ */
+export function assertAuthConfig(): void {
+  getJwtSecret();
 }
 
 export interface AuthenticatedRequest extends Request {
@@ -133,14 +153,14 @@ export function generateToken(user: AdminUser): string {
       email: user.email,
       role: user.role
     },
-    JWT_SECRET,
+    getJwtSecret(),
     { expiresIn: SESSION_TTL_SECONDS }
   );
 }
 
 export function verifyToken(token: string): { id?: string; email?: string; role?: string } | null {
   try {
-    const decoded = jwt.verify(token, JWT_SECRET);
+    const decoded = jwt.verify(token, getJwtSecret());
     if (typeof decoded === 'string') return null;
     return decoded as { id?: string; email?: string; role?: string };
   } catch {

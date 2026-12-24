@@ -5,9 +5,8 @@ import fs from 'fs';
 import { fileURLToPath } from 'url';
 import dotenv from 'dotenv';
 import { initDatabase, closeDatabase, db } from './server/db.ts';
+import { assertAuthConfig } from './server/auth.ts';
 import apiRouter from './server/routes/api.ts';
-
-dotenv.config();
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -16,6 +15,9 @@ const __dirname = path.dirname(__filename);
 const ROOT_DIR = fs.existsSync(path.resolve(__dirname, 'package.json'))
   ? __dirname
   : path.resolve(__dirname, '..');
+
+// Loads local .env file when present without overriding Hostinger-injected environment variables
+dotenv.config({ path: path.resolve(ROOT_DIR, '.env') });
 
 function resolveSiteUrl(req: Request): string {
   const configured = (process.env.APP_URL || process.env.SITE_URL || '').trim().replace(/\/+$/, '');
@@ -49,25 +51,43 @@ function buildAllowedOrigins(): Set<string> {
 }
 
 async function startServer() {
+  // Fail fast in production if JWT_SECRET is missing/weak before opening DB connections
+  assertAuthConfig();
   await initDatabase();
 
   const app = express();
-  const PORT = parseInt(process.env.PORT || '3000', 10);
+  const parsedPort = parseInt(process.env.PORT || '3000', 10);
+  const PORT = Number.isFinite(parsedPort) && parsedPort > 0 && parsedPort <= 65535 ? parsedPort : 3000;
   const isProduction = process.env.NODE_ENV === 'production';
   const forceHttps = process.env.FORCE_HTTPS === 'true';
   const allowedOrigins = buildAllowedOrigins();
+  const canonicalOrigin = (() => {
+    const raw = (process.env.APP_URL || process.env.SITE_URL || '').trim().replace(/\/+$/, '');
+    try {
+      return raw ? new URL(raw).origin : '';
+    } catch {
+      return '';
+    }
+  })();
 
   // Trust Hostinger / reverse-proxy headers for HTTPS detection & rate limiting
   app.set('trust proxy', 1);
   app.disable('x-powered-by');
 
-  // Optional HTTP -> HTTPS redirect in production when behind reverse proxy
+  // Optional HTTP -> HTTPS redirect in production when behind reverse proxy (safe host allowlist)
   if (isProduction && forceHttps) {
     app.use((req, res, next) => {
       const proto = String(req.headers['x-forwarded-proto'] || '').split(',')[0].trim().toLowerCase();
       if (proto === 'http' && req.hostname !== 'localhost' && req.hostname !== '127.0.0.1') {
-        res.redirect(301, `https://${req.headers.host}${req.originalUrl}`);
-        return;
+        const reqHost = String(req.headers.host || '').trim().toLowerCase();
+        const candidateOrigin = `https://${reqHost}`;
+        const safeTargetOrigin = allowedOrigins.has(candidateOrigin)
+          ? candidateOrigin
+          : canonicalOrigin;
+        if (safeTargetOrigin) {
+          res.redirect(301, `${safeTargetOrigin}${req.originalUrl}`);
+          return;
+        }
       }
       next();
     });

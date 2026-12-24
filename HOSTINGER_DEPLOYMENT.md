@@ -20,21 +20,17 @@
 
 ---
 
-## 2. Node.js Version Requirement (Verify in hPanel)
+## 2. Node.js Version — Confirmed Compatible (`Node.js 22.x`)
 
-Measured directly from this project's installed `package.json` dependencies:
+Your Hostinger selection of **Node.js 22.x** satisfies every dependency in this repository:
 
-| Dependency | Required Node.js Version |
-| --- | --- |
-| `mysql2@3.27.0` | `>= 8.0` |
-| `express@4.22.3` | `>= 0.10` |
-| `esbuild@0.25.12` | `>= 18` |
-| `nodemailer@11.1.0` | **`>= 20.0.0`** |
-| `vite@8.3.3` & `@vitejs/plugin-react@6.1.2` | **`^20.19.0 \|\| >= 22.12.0`** |
-
-- Check the exact Node.js version available inside **Hostinger hPanel → Node.js Web App**.
-- Select **Node.js 22.x (≥ 22.12)** or **Node.js 20.x (≥ 20.19)** so both `npm run build` and `npm start` run cleanly.
-- If your Hostinger selector only offers an older `20.x` release (e.g. `20.10`–`20.18`), run `npm run build` locally on Node `20.19+` / `22.12+` and upload the compiled `dist/` and `dist-server/server.js` alongside the app files.
+| Dependency | Required Node.js Version | Status on Node.js 22.x |
+| --- | --- | --- |
+| `mysql2@3.27.0` | `>= 8.0` | Compatible |
+| `express@4.22.3` | `>= 0.10` | Compatible |
+| `esbuild@0.25.12` | `>= 18` | Compatible |
+| `nodemailer@11.1.0` | `>= 20.0.0` | Compatible |
+| `vite@8.3.3` & `@vitejs/plugin-react@6.1.2` | `^20.19.0 \|\| >= 22.12.0` | Compatible (confirm patch is `>= 22.12`) |
 
 ---
 
@@ -116,16 +112,17 @@ DATABASE_URL=mysql://YOUR_DB_USER:YOUR_URL_ENCODED_PASSWORD@YOUR_HOSTINGER_DB_HO
 DB_SSL=false
 DB_POOL_LIMIT=10
 
-# Strong random signing secret (generate once; never commit)
+# Strong random signing secret (MANDATORY in production — minimum 32 characters; fails safely if missing)
 JWT_SECRET=YOUR_GENERATED_HEX_SECRET
 ```
 
-Generate `JWT_SECRET` locally:
+Generate a strong `JWT_SECRET` locally (produces 96 hex characters — enter privately in Hostinger hPanel, never commit to GitHub):
 
 ```bash
 node -e "console.log(require('crypto').randomBytes(48).toString('hex'))"
 ```
 
+> **Mandatory startup guard:** In production (`NODE_ENV=production`), `server/auth.ts` enforces that `JWT_SECRET` is set and at least **32 characters** long, with **no hardcoded fallback**. If missing or too short, the server exits safely before connecting to MySQL.  
 > **Fallback DB variables:** If you leave `DATABASE_URL` empty, set all of `DB_HOST`, `DB_PORT` (`3306`), `DB_NAME`, `DB_USER`, and `DB_PASSWORD` instead.  
 > **Special characters in `DATABASE_URL`:** URL-encode characters in the password (`@` → `%40`, `#` → `%23`, `/` → `%2F`, `%` → `%25`, `?` → `%3F`).  
 > **TLS/SSL:** Keep `DB_SSL=false` unless Hostinger specifies TLS is required for your database host. Setting `DB_SSL=true` (or `?ssl=true` / `?ssl-mode=REQUIRED`) enforces verified TLS (`rejectUnauthorized: true`).
@@ -167,16 +164,26 @@ Leave `VITE_API_BASE_URL` empty because the React app and Express API share `htt
 
 ---
 
-## 6. Deploy Steps on Hostinger Unlimited Shared Hosting
+## 6. Deploy Steps on Hostinger (Connected GitHub Repository + Node.js 22.x)
 
-1. Connect your repository (or upload project archive excluding `node_modules/` and `.env`) in **hPanel → Websites → Manage → Node.js Web App**.
-2. Select a supported **Node.js version** (see Section 2).
-3. Set:
+1. Confirm your GitHub push excludes `.env`, `node_modules/`, `dist/`, and `dist-server/` (already listed in `.gitignore`).
+2. In **Hostinger hPanel → Websites → Manage → Node.js Web App**:
+   - **Repository:** your connected GitHub repository and production branch
+   - **Node.js version:** `22.x` (already selected)
    - **Build command:** `npm run build`
    - **Start command:** `npm start`
-4. Enter all required environment variables from Section 5.
-5. Attach **`um3rmalik.info`** (and `www.um3rmalik.info`) and enable **SSL / HTTPS**.
-6. Deploy / Start the application.
+3. Open **Environment Variables** and add all required keys from Section 5:
+   - `NODE_ENV=production`
+   - `APP_URL=https://um3rmalik.info`
+   - `SITE_URL=https://um3rmalik.info`
+   - `ALLOWED_ORIGINS=https://um3rmalik.info,https://www.um3rmalik.info`
+   - `FORCE_HTTPS=true`
+   - `DATABASE_URL` (or `DB_HOST`, `DB_PORT`, `DB_NAME`, `DB_USER`, `DB_PASSWORD`)
+   - `DB_SSL=false` and `DB_POOL_LIMIT=10`
+   - `JWT_SECRET` (your privately generated secret, ≥ 32 chars)
+   - Do **not** hardcode `PORT` — Hostinger injects it automatically.
+4. Attach **`um3rmalik.info`** and **`www.um3rmalik.info`** with **SSL / HTTPS** enabled.
+5. Click **Deploy** and wait for `npm run build` → `npm start` to finish.
 
 ---
 
