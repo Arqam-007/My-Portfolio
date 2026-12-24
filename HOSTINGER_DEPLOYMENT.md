@@ -213,6 +213,7 @@ Run these checks once Hostinger finishes deploying:
 | `Invalid DATABASE_URL format` or `ER_ACCESS_DENIED_ERROR` | URL-encode special characters in the password (`@` → `%40`, `#` → `%23`, `/` → `%2F`, `%` → `%25`) and verify database user permissions. |
 | `ECONNREFUSED` or `ENOTFOUND` | Use the exact database hostname shown in your Hostinger hPanel / managed Node.js Web App environment variables. |
 | `HANDSHAKE_SSL_ERROR` | Set `DB_SSL=false` for local/same-server Hostinger MySQL or `DB_SSL=true` if TLS is required by your database host. |
+| `ERROR: Entry file not found` (`dist-server/server.js`) | Change the Hostinger **Build command** from `npm run build:client` to **`npm run build`** so both `dist/` and `dist-server/server.js` are generated. |
 | Build fails on `vite` or `nodemailer` Node engine error | Switch the Hostinger Node.js version selector to **Node 22.x (≥ 22.12)** or **Node 20.x (≥ 20.19)** (or build locally and upload `dist/` + `dist-server/server.js`). |
 | `403` on Admin POST/PUT/DELETE | Verify `APP_URL`, `SITE_URL`, and `ALLOWED_ORIGINS` include `https://um3rmalik.info` (and `https://www.um3rmalik.info` if accessed with `www`). |
 | Uploaded images vanish after redeploy | Configure optional `CLOUDINARY_*` environment variables for persistent cloud storage. |
