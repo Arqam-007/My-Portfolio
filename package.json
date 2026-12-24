@@ -6,9 +6,9 @@
   "main": "dist-server/server.js",
   "scripts": {
     "dev": "tsx server.ts",
-    "build:client": "vite build",
+    "build:client": "vite build && npm run build:server",
     "build:server": "esbuild server.ts --bundle --platform=node --format=esm --packages=external --outfile=dist-server/server.js",
-    "build": "npm run build:client && npm run build:server",
+    "build": "npm run build:client",
     "start": "node dist-server/server.js",
     "db:migrate": "node database/migrate-from-json.mjs",
     "preview": "vite preview",

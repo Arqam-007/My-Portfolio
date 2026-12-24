@@ -38,16 +38,16 @@ Your Hostinger selection of **Node.js 22.x** satisfies every dependency in this 
 
 ```bash
 npm install
-npm run build
+npm run build:client   # Hostinger's fixed build command — builds BOTH dist/ and dist-server/server.js
 npm start
 ```
 
 | Script | What It Does |
 | --- | --- |
 | `npm run dev` | Local development server (`tsx server.ts`) |
-| `npm run build:client` | Builds Vite React frontend into `dist/` |
-| `npm run build:server` | Bundles Express backend into `dist-server/server.js` via `esbuild` |
-| `npm run build` | Runs both `build:client` and `build:server` |
+| `npm run build:client` | **Hostinger build command:** runs `vite build` (`dist/`) followed by `npm run build:server` (`dist-server/server.js`) |
+| `npm run build:server` | Bundles Express backend into `dist-server/server.js` via `esbuild` (`0.28.x`) |
+| `npm run build` | Alias for `npm run build:client` (builds both `dist/` and `dist-server/server.js` once) |
 | `npm start` | Starts production server (`node dist-server/server.js`) |
 | `npm run db:migrate` | Transactional, duplicate-safe import of `data/db.json` into MySQL/MariaDB |
 | `npm run lint` | TypeScript type check (`tsc --noEmit`) |
@@ -170,8 +170,9 @@ Leave `VITE_API_BASE_URL` empty because the React app and Express API share `htt
 2. In **Hostinger hPanel → Websites → Manage → Node.js Web App**:
    - **Repository:** your connected GitHub repository and production branch
    - **Node.js version:** `22.x` (already selected)
-   - **Build command:** `npm run build`
+   - **Build command:** `npm run build:client` *(fixed by Hostinger; configured in `package.json` to build both `dist/` and `dist-server/server.js`)*
    - **Start command:** `npm start`
+   - **Entry file:** `dist-server/server.js`
 3. Open **Environment Variables** and add all required keys from Section 5:
    - `NODE_ENV=production`
    - `APP_URL=https://um3rmalik.info`
@@ -183,7 +184,7 @@ Leave `VITE_API_BASE_URL` empty because the React app and Express API share `htt
    - `JWT_SECRET` (your privately generated secret, ≥ 32 chars)
    - Do **not** hardcode `PORT` — Hostinger injects it automatically.
 4. Attach **`um3rmalik.info`** and **`www.um3rmalik.info`** with **SSL / HTTPS** enabled.
-5. Click **Deploy** and wait for `npm run build` → `npm start` to finish.
+5. Click **Deploy** and wait for `npm run build:client` → `npm start` to finish.
 
 ---
 
@@ -213,7 +214,7 @@ Run these checks once Hostinger finishes deploying:
 | `Invalid DATABASE_URL format` or `ER_ACCESS_DENIED_ERROR` | URL-encode special characters in the password (`@` → `%40`, `#` → `%23`, `/` → `%2F`, `%` → `%25`) and verify database user permissions. |
 | `ECONNREFUSED` or `ENOTFOUND` | Use the exact database hostname shown in your Hostinger hPanel / managed Node.js Web App environment variables. |
 | `HANDSHAKE_SSL_ERROR` | Set `DB_SSL=false` for local/same-server Hostinger MySQL or `DB_SSL=true` if TLS is required by your database host. |
-| `ERROR: Entry file not found` (`dist-server/server.js`) | Change the Hostinger **Build command** from `npm run build:client` to **`npm run build`** so both `dist/` and `dist-server/server.js` are generated. |
+| `ERROR: Entry file not found` (`dist-server/server.js`) | Confirm the latest `package.json` (where `build:client` runs `vite build && npm run build:server`) is pushed to GitHub and redeploy. |
 | Build fails on `vite` or `nodemailer` Node engine error | Switch the Hostinger Node.js version selector to **Node 22.x (≥ 22.12)** or **Node 20.x (≥ 20.19)** (or build locally and upload `dist/` + `dist-server/server.js`). |
 | `403` on Admin POST/PUT/DELETE | Verify `APP_URL`, `SITE_URL`, and `ALLOWED_ORIGINS` include `https://um3rmalik.info` (and `https://www.um3rmalik.info` if accessed with `www`). |
 | Uploaded images vanish after redeploy | Configure optional `CLOUDINARY_*` environment variables for persistent cloud storage. |
