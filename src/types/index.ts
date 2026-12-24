@@ -140,4 +140,5 @@ export interface DashboardStats {
   totalInquiries: number;
   newInquiries: number;
   isMongoConnected: boolean;
+  storageMode?: 'mysql' | 'local';
 }

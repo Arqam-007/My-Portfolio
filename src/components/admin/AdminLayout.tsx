@@ -25,6 +25,7 @@ interface AdminLayoutProps {
   onViewSite: () => void;
   unreadInquiriesCount?: number;
   isMongoConnected?: boolean;
+  storageMode?: 'mysql' | 'local';
   children: React.ReactNode;
 }
 
@@ -48,6 +49,7 @@ export const AdminLayout: React.FC<AdminLayoutProps> = ({
   onViewSite,
   unreadInquiriesCount = 0,
   isMongoConnected = false,
+  storageMode,
   children
 }) => {
   const [mobileSidebarOpen, setMobileSidebarOpen] = useState(false);
@@ -169,7 +171,7 @@ export const AdminLayout: React.FC<AdminLayoutProps> = ({
             <span>Storage</span>
           </span>
           <span className="text-[#F3F0E8] font-medium">
-            {isMongoConnected ? 'MongoDB' : 'Local DB'}
+            {storageMode === 'mysql' ? 'MySQL' : isMongoConnected ? 'MongoDB' : 'Local DB'}
           </span>
         </div>
 

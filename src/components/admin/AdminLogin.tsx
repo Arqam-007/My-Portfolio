@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import {
   Mail,
   KeyRound,
@@ -7,7 +7,8 @@ import {
   Eye,
   EyeOff,
   ShieldCheck,
-  ArrowRight
+  ArrowRight,
+  User
 } from 'lucide-react';
 import { api } from '../../services/api.ts';
 import { AdminUser } from '../../types/index.ts';
@@ -18,11 +19,23 @@ interface AdminLoginProps {
 }
 
 export const AdminLogin: React.FC<AdminLoginProps> = ({ onLoginSuccess, onBackToSite }) => {
-  const [email, setEmail] = useState('admin@arqambutt.com');
-  const [password, setPassword] = useState('ArqamSecurePassword2026!');
+  const [name, setName] = useState('Muhammad Umar');
+  const [email, setEmail] = useState('');
+  const [password, setPassword] = useState('');
+  const [confirmPassword, setConfirmPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
+  const [needsSetup, setNeedsSetup] = useState(false);
+  const [checkingSetup, setCheckingSetup] = useState(true);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => {
+    api
+      .getSetupStatus()
+      .then((res) => setNeedsSetup(Boolean(res.needsSetup)))
+      .catch(() => setNeedsSetup(false))
+      .finally(() => setCheckingSetup(false));
+  }, []);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -33,26 +46,32 @@ export const AdminLogin: React.FC<AdminLoginProps> = ({ onLoginSuccess, onBackTo
       return;
     }
 
+    if (needsSetup) {
+      if (password.length < 10) {
+        setError('Please choose a password of at least 10 characters.');
+        return;
+      }
+      if (password !== confirmPassword) {
+        setError('Passwords do not match.');
+        return;
+      }
+    }
+
     setLoading(true);
     try {
-      const res = await api.login(email.trim(), password);
+      const res = needsSetup
+        ? await api.setupAdmin(name.trim() || 'Muhammad Umar', email.trim(), password)
+        : await api.login(email.trim(), password);
       onLoginSuccess(res.user);
     } catch (err: any) {
-      setError(err.message || 'Invalid email or password.');
+      setError(err.message || (needsSetup ? 'Failed to create admin account.' : 'Invalid email or password.'));
     } finally {
       setLoading(false);
     }
   };
 
-  const handleQuickFill = () => {
-    setEmail('admin@arqambutt.com');
-    setPassword('ArqamSecurePassword2026!');
-    setError(null);
-  };
-
   return (
     <div className="min-h-screen bg-[var(--bg-main)] bg-grid-pattern text-[var(--text-primary)] flex flex-col justify-center items-center px-4 py-12 relative overflow-hidden">
-      {/* Subtle warm ambient accents */}
       <div className="w-[440px] h-[440px] rounded-full bg-[var(--accent-lime)]/25 blur-[130px] pointer-events-none absolute -top-24 -right-24" />
       <div className="w-[360px] h-[360px] rounded-full bg-[#4B5E14]/10 blur-[120px] pointer-events-none absolute -bottom-24 -left-24" />
 
@@ -67,7 +86,6 @@ export const AdminLogin: React.FC<AdminLoginProps> = ({ onLoginSuccess, onBackTo
         </button>
 
         <div className="editorial-card p-8 sm:p-10 shadow-xl shadow-[#14150F]/[0.06]">
-          {/* Brand Header */}
           <div className="flex items-center gap-3.5 pb-6 mb-6 border-b border-[var(--border-subtle)]">
             <div className="w-11 h-11 rounded-xl bg-[#14150F] text-[var(--accent-lime)] flex items-center justify-center font-display font-bold text-base tracking-tight shrink-0">
               MU
@@ -84,10 +102,12 @@ export const AdminLogin: React.FC<AdminLoginProps> = ({ onLoginSuccess, onBackTo
 
           <div className="mb-6">
             <h2 className="text-lg font-display font-semibold text-[var(--text-primary)]">
-              Sign in to QA Portfolio Dashboard
+              {needsSetup ? 'Create Your Admin Account' : 'Sign in to QA Portfolio Dashboard'}
             </h2>
             <p className="text-xs text-[var(--text-muted)] mt-1 leading-relaxed">
-              Manage your profile, QA services, practice projects, skills, tools, and incoming messages.
+              {needsSetup
+                ? 'First-time setup detected. Choose your admin email and a strong password to lock down your dashboard.'
+                : 'Manage your profile, QA services, practice projects, skills, tools, and incoming messages.'}
             </p>
           </div>
 
@@ -101,81 +121,135 @@ export const AdminLogin: React.FC<AdminLoginProps> = ({ onLoginSuccess, onBackTo
             </div>
           )}
 
-          <form onSubmit={handleSubmit} className="space-y-4">
-            <div>
-              <label
-                htmlFor="admin-email"
-                className="block text-[11px] font-mono uppercase tracking-wider text-[var(--text-secondary)] mb-1.5"
-              >
-                Admin Email
-              </label>
-              <div className="relative">
-                <Mail className="w-4 h-4 text-[var(--text-muted)] absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
-                <input
-                  id="admin-email"
-                  type="email"
-                  required
-                  autoComplete="email"
-                  value={email}
-                  onChange={(e) => setEmail(e.target.value)}
-                  placeholder="Enter your admin email"
-                  className="w-full bg-[var(--bg-main)]/60 border border-[var(--border-line)] rounded-xl pl-10 pr-4 py-3 text-sm text-[var(--text-primary)] placeholder:text-[var(--text-muted)]/70 focus:outline-none focus:bg-white focus:border-[#4B5E14] focus:ring-2 focus:ring-[#C8FF3D]/60 transition-all"
-                />
-              </div>
+          {checkingSetup ? (
+            <div className="py-8 text-center text-xs font-mono text-[var(--text-muted)]">
+              Checking admin configuration...
             </div>
+          ) : (
+            <form onSubmit={handleSubmit} className="space-y-4">
+              {needsSetup && (
+                <div>
+                  <label
+                    htmlFor="admin-name"
+                    className="block text-[11px] font-mono uppercase tracking-wider text-[var(--text-secondary)] mb-1.5"
+                  >
+                    Display Name
+                  </label>
+                  <div className="relative">
+                    <User className="w-4 h-4 text-[var(--text-muted)] absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+                    <input
+                      id="admin-name"
+                      type="text"
+                      required
+                      value={name}
+                      onChange={(e) => setName(e.target.value)}
+                      placeholder="Muhammad Umar"
+                      className="w-full bg-[var(--bg-main)]/60 border border-[var(--border-line)] rounded-xl pl-10 pr-4 py-3 text-sm text-[var(--text-primary)] placeholder:text-[var(--text-muted)]/70 focus:outline-none focus:bg-white focus:border-[#4B5E14] focus:ring-2 focus:ring-[#C8FF3D]/60 transition-all"
+                    />
+                  </div>
+                </div>
+              )}
 
-            <div>
-              <label
-                htmlFor="admin-password"
-                className="block text-[11px] font-mono uppercase tracking-wider text-[var(--text-secondary)] mb-1.5"
-              >
-                Password
-              </label>
-              <div className="relative">
-                <KeyRound className="w-4 h-4 text-[var(--text-muted)] absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
-                <input
-                  id="admin-password"
-                  type={showPassword ? 'text' : 'password'}
-                  required
-                  autoComplete="current-password"
-                  value={password}
-                  onChange={(e) => setPassword(e.target.value)}
-                  placeholder="Enter your password"
-                  className="w-full bg-[var(--bg-main)]/60 border border-[var(--border-line)] rounded-xl pl-10 pr-11 py-3 text-sm text-[var(--text-primary)] placeholder:text-[var(--text-muted)]/70 focus:outline-none focus:bg-white focus:border-[#4B5E14] focus:ring-2 focus:ring-[#C8FF3D]/60 transition-all"
-                />
-                <button
-                  type="button"
-                  onClick={() => setShowPassword((prev) => !prev)}
-                  aria-label={showPassword ? 'Hide password' : 'Show password'}
-                  className="absolute right-3 top-1/2 -translate-y-1/2 p-1 text-[var(--text-muted)] hover:text-[var(--text-primary)] rounded-md transition-colors"
+              <div>
+                <label
+                  htmlFor="admin-email"
+                  className="block text-[11px] font-mono uppercase tracking-wider text-[var(--text-secondary)] mb-1.5"
                 >
-                  {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
-                </button>
+                  Admin Email
+                </label>
+                <div className="relative">
+                  <Mail className="w-4 h-4 text-[var(--text-muted)] absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+                  <input
+                    id="admin-email"
+                    type="email"
+                    required
+                    autoComplete="email"
+                    value={email}
+                    onChange={(e) => setEmail(e.target.value)}
+                    placeholder="Enter your admin email"
+                    className="w-full bg-[var(--bg-main)]/60 border border-[var(--border-line)] rounded-xl pl-10 pr-4 py-3 text-sm text-[var(--text-primary)] placeholder:text-[var(--text-muted)]/70 focus:outline-none focus:bg-white focus:border-[#4B5E14] focus:ring-2 focus:ring-[#C8FF3D]/60 transition-all"
+                  />
+                </div>
               </div>
-            </div>
 
-            <button
-              type="submit"
-              disabled={loading}
-              className="btn-lime w-full mt-2 py-3.5 px-5 rounded-xl text-sm flex items-center justify-center gap-2 disabled:opacity-50"
-            >
-              <span>{loading ? 'Signing In...' : 'Sign In to Dashboard'}</span>
-              {!loading && <ArrowRight className="w-4 h-4" />}
-            </button>
-          </form>
+              <div>
+                <label
+                  htmlFor="admin-password"
+                  className="block text-[11px] font-mono uppercase tracking-wider text-[var(--text-secondary)] mb-1.5"
+                >
+                  Password
+                </label>
+                <div className="relative">
+                  <KeyRound className="w-4 h-4 text-[var(--text-muted)] absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+                  <input
+                    id="admin-password"
+                    type={showPassword ? 'text' : 'password'}
+                    required
+                    autoComplete={needsSetup ? 'new-password' : 'current-password'}
+                    value={password}
+                    onChange={(e) => setPassword(e.target.value)}
+                    placeholder={needsSetup ? 'At least 10 characters' : 'Enter your password'}
+                    className="w-full bg-[var(--bg-main)]/60 border border-[var(--border-line)] rounded-xl pl-10 pr-11 py-3 text-sm text-[var(--text-primary)] placeholder:text-[var(--text-muted)]/70 focus:outline-none focus:bg-white focus:border-[#4B5E14] focus:ring-2 focus:ring-[#C8FF3D]/60 transition-all"
+                  />
+                  <button
+                    type="button"
+                    onClick={() => setShowPassword((prev) => !prev)}
+                    aria-label={showPassword ? 'Hide password' : 'Show password'}
+                    className="absolute right-3 top-1/2 -translate-y-1/2 p-1 text-[var(--text-muted)] hover:text-[var(--text-primary)] rounded-md transition-colors"
+                  >
+                    {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                  </button>
+                </div>
+              </div>
 
-          <div className="mt-6 pt-5 border-t border-[var(--border-subtle)] flex items-center justify-between gap-3">
-            <span className="text-[11px] font-mono text-[var(--text-muted)] flex items-center gap-1.5">
-              <ShieldCheck className="w-3.5 h-3.5 text-[var(--accent-primary)]" />
-              <span>Protected Admin Area</span>
+              {needsSetup && (
+                <div>
+                  <label
+                    htmlFor="admin-password-confirm"
+                    className="block text-[11px] font-mono uppercase tracking-wider text-[var(--text-secondary)] mb-1.5"
+                  >
+                    Confirm Password
+                  </label>
+                  <div className="relative">
+                    <KeyRound className="w-4 h-4 text-[var(--text-muted)] absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+                    <input
+                      id="admin-password-confirm"
+                      type={showPassword ? 'text' : 'password'}
+                      required
+                      autoComplete="new-password"
+                      value={confirmPassword}
+                      onChange={(e) => setConfirmPassword(e.target.value)}
+                      placeholder="Re-enter your password"
+                      className="w-full bg-[var(--bg-main)]/60 border border-[var(--border-line)] rounded-xl pl-10 pr-4 py-3 text-sm text-[var(--text-primary)] placeholder:text-[var(--text-muted)]/70 focus:outline-none focus:bg-white focus:border-[#4B5E14] focus:ring-2 focus:ring-[#C8FF3D]/60 transition-all"
+                    />
+                  </div>
+                </div>
+              )}
+
+              <button
+                type="submit"
+                disabled={loading}
+                className="btn-lime w-full mt-2 py-3.5 px-5 rounded-xl text-sm flex items-center justify-center gap-2 disabled:opacity-50"
+              >
+                <span>
+                  {loading
+                    ? needsSetup
+                      ? 'Creating Account...'
+                      : 'Signing In...'
+                    : needsSetup
+                    ? 'Complete Admin Setup'
+                    : 'Sign In to Dashboard'}
+                </span>
+                {!loading && <ArrowRight className="w-4 h-4" />}
+              </button>
+            </form>
+          )}
+
+          <div className="mt-6 pt-5 border-t border-[var(--border-subtle)] flex items-center justify-center gap-2">
+            <ShieldCheck className="w-3.5 h-3.5 text-[var(--accent-primary)]" />
+            <span className="text-[11px] font-mono text-[var(--text-muted)]">
+              Protected Admin Area · Encrypted Session
             </span>
-            <button
-              type="button"
-              onClick={handleQuickFill}
-              className="text-[11px] font-mono font-semibold text-[var(--accent-primary)] hover:underline transition-colors"
-            >
-              Use Default Login
-            </button>
           </div>
         </div>
 

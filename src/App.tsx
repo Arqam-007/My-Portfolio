@@ -68,21 +68,15 @@ export default function App() {
     }
   }, []);
 
-  // Restore authenticated session
+  // Restore authenticated session from secure HttpOnly cookie
   useEffect(() => {
-    const savedUser = authStorage.getUser();
-    const token = authStorage.getToken();
-    if (token && savedUser) {
-      setAdminUser(savedUser);
-      // Validate token with backend
-      api
-        .getCurrentUser()
-        .then((res) => setAdminUser(res.user))
-        .catch(() => {
-          authStorage.clear();
-          setAdminUser(null);
-        });
-    }
+    api
+      .getCurrentUser()
+      .then((res) => setAdminUser(res.user))
+      .catch(() => {
+        authStorage.clear();
+        setAdminUser(null);
+      });
   }, []);
 
   // Load public and initial content
@@ -100,7 +94,7 @@ export default function App() {
       ] = await Promise.all([
         api.getSettings().catch(() => ({ settings: null })),
         api.getAbout().catch(() => ({ about: null })),
-        api.getProjects(undefined, undefined, !!adminUser).catch(() => ({ projects: [] })),
+        api.getProjects().catch(() => ({ projects: [] })),
         api.getServices().catch(() => ({ services: [] })),
         api.getSkills().catch(() => ({ skills: [] })),
         api.getTools().catch(() => ({ tools: [] })),
@@ -161,7 +155,7 @@ export default function App() {
       const [dashRes, inqRes, projRes] = await Promise.all([
         api.getDashboardStats().catch(() => null),
         api.getInquiries().catch(() => ({ inquiries: [] })),
-        api.getProjects(undefined, undefined, true).catch(() => ({ projects: [] }))
+        api.getProjects().catch(() => ({ projects: [] }))
       ]);
 
       if (dashRes) {
@@ -299,8 +293,8 @@ export default function App() {
     loadAdminData();
   };
 
-  const handleLogout = () => {
-    api.logout();
+  const handleLogout = async () => {
+    await api.logout();
     setAdminUser(null);
     setView('portfolio');
     window.location.hash = '';
@@ -336,6 +330,7 @@ export default function App() {
         }}
         unreadInquiriesCount={unreadInquiries}
         isMongoConnected={stats?.isMongoConnected}
+        storageMode={stats?.storageMode}
       >
         {adminTab === 'dashboard' && (
           <AdminDashboard

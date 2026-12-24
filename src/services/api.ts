@@ -11,79 +11,48 @@ import {
   DashboardStats
 } from '../types/index.ts';
 
-const TOKEN_KEY = 'arqam_admin_token';
-const USER_KEY = 'arqam_admin_user';
-
-// In-memory fallback if localStorage is unavailable or restricted in iframe sandbox
+// Keep Bearer token strictly in memory (persistent sessions use server HttpOnly cookie)
 let memoryToken: string | null = null;
 let memoryUser: AdminUser | null = null;
 
 export const authStorage = {
-  getToken: (): string | null => {
-    try {
-      return localStorage.getItem(TOKEN_KEY) || memoryToken;
-    } catch {
-      return memoryToken;
-    }
-  },
+  getToken: (): string | null => memoryToken,
   setToken: (token: string) => {
     memoryToken = token;
-    try {
-      localStorage.setItem(TOKEN_KEY, token);
-    } catch {
-      // fallback in memory
-    }
   },
-  getUser: (): AdminUser | null => {
-    try {
-      const data = localStorage.getItem(USER_KEY);
-      if (data && data !== 'undefined') {
-        return JSON.parse(data);
-      }
-      return memoryUser;
-    } catch {
-      return memoryUser;
-    }
-  },
+  getUser: (): AdminUser | null => memoryUser,
   setUser: (user: AdminUser) => {
     memoryUser = user;
-    try {
-      localStorage.setItem(USER_KEY, JSON.stringify(user));
-    } catch {
-      // fallback in memory
-    }
   },
   clear: () => {
     memoryToken = null;
     memoryUser = null;
-    try {
-      localStorage.removeItem(TOKEN_KEY);
-      localStorage.removeItem(USER_KEY);
-    } catch {
-      // ignore
-    }
   }
 };
 
+// Optional external API base URL (defaults to same-origin /api)
+const API_BASE = (import.meta.env.VITE_API_BASE_URL || '/api').replace(/\/+$/, '');
+
 async function request<T>(endpoint: string, options: RequestInit = {}): Promise<T> {
-  const token = authStorage.getToken();
   const headers: Record<string, string> = {
     'Content-Type': 'application/json',
+    'X-Requested-With': 'XMLHttpRequest',
     ...(options.headers as Record<string, string>)
   };
 
-  if (token) {
-    headers['Authorization'] = `Bearer ${token}`;
+  if (memoryToken) {
+    headers['Authorization'] = `Bearer ${memoryToken}`;
   }
 
   let response: Response;
   try {
-    response = await fetch(`/api${endpoint}`, {
+    response = await fetch(`${API_BASE}${endpoint}`, {
       ...options,
+      credentials: 'include',
       headers
     });
   } catch (netErr: any) {
-    throw new Error(netErr?.message || 'Network request failed. Please check connection.');
+    throw new Error(netErr?.message || 'Network request failed. Please check your connection.');
   }
 
   let data: any = null;
@@ -102,6 +71,20 @@ async function request<T>(endpoint: string, options: RequestInit = {}): Promise<
 
 export const api = {
   // AUTH
+  getSetupStatus: async () => {
+    return request<{ needsSetup: boolean }>('/auth/setup-status');
+  },
+
+  setupAdmin: async (name: string, email: string, password: string) => {
+    const res = await request<{ token: string; user: AdminUser }>('/auth/setup', {
+      method: 'POST',
+      body: JSON.stringify({ name, email, password })
+    });
+    authStorage.setToken(res.token);
+    authStorage.setUser(res.user);
+    return res;
+  },
+
   login: async (email: string, password: string) => {
     const res = await request<{ token: string; user: AdminUser }>('/auth/login', {
       method: 'POST',
@@ -113,14 +96,29 @@ export const api = {
   },
 
   getCurrentUser: async () => {
-    return request<{ user: AdminUser }>('/auth/me');
+    const res = await request<{ user: AdminUser }>('/auth/me');
+    if (res.user) {
+      authStorage.setUser(res.user);
+    }
+    return res;
   },
 
-  logout: () => {
-    authStorage.clear();
+  logout: async () => {
+    try {
+      await request<{ message: string }>('/auth/logout', { method: 'POST' });
+    } catch {
+      // Clear local session state even if network request fails
+    } finally {
+      authStorage.clear();
+    }
   },
 
-  updateProfile: async (data: { name?: string; email?: string; currentPassword?: string; newPassword?: string }) => {
+  updateProfile: async (data: {
+    name?: string;
+    email?: string;
+    currentPassword?: string;
+    newPassword?: string;
+  }) => {
     return request<{ message: string; user: AdminUser }>('/auth/profile', {
       method: 'PUT',
       body: JSON.stringify(data)
@@ -128,11 +126,10 @@ export const api = {
   },
 
   // PROJECTS
-  getProjects: async (category?: string, search?: string, all = false) => {
+  getProjects: async (category?: string, search?: string) => {
     const params = new URLSearchParams();
     if (category) params.append('category', category);
     if (search) params.append('search', search);
-    if (all) params.append('all', 'true');
     const q = params.toString() ? `?${params.toString()}` : '';
     return request<{ projects: Project[] }>(`/projects${q}`);
   },
@@ -236,7 +233,7 @@ export const api = {
     });
   },
 
-  // TESTIMONIALS
+  // TESTIMONIALS / REFERENCES
   getTestimonials: async () => {
     return request<{ testimonials: Testimonial[] }>('/testimonials');
   },
@@ -274,10 +271,13 @@ export const api = {
   },
 
   uploadPortrait: async (image: string) => {
-    return request<{ message: string; portraitUrl: string; settings: SiteSettings }>('/upload/portrait', {
-      method: 'POST',
-      body: JSON.stringify({ image })
-    });
+    return request<{ message: string; portraitUrl: string; settings: SiteSettings }>(
+      '/upload/portrait',
+      {
+        method: 'POST',
+        body: JSON.stringify({ image })
+      }
+    );
   },
 
   uploadProjectImage: async (image: string, filename?: string) => {

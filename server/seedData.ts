@@ -44,7 +44,7 @@ export const initialSeedData: {
     architectureVizEnabled: false,
     aiVizEnabled: false,
     particleDensity: "medium",
-    siteUrl: "https://ais-dev-u4zpyefix4qtwnqdxmpnwh-127535298882.asia-east1.run.app"
+    siteUrl: ""
   },
   about: {
     intro: "Hello, I’m Muhammad Umar, a motivated QA Tester focused on helping teams deliver reliable, clear, and user-friendly software.",

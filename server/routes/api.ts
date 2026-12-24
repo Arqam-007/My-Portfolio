@@ -1,23 +1,41 @@
-import { Router, Request, Response } from 'express';
+import { Router, Request, Response, NextFunction } from 'express';
 import bcrypt from 'bcryptjs';
-import fs from 'fs';
-import path from 'path';
-import { fileURLToPath } from 'url';
-import { db } from '../db.ts';
-import { generateToken, requireAuth, optionalAuth, AuthenticatedRequest } from '../auth.ts';
-
-const __filename = fileURLToPath(import.meta.url);
-const __dirname = path.dirname(__filename);
+import { db, checkDatabaseHealth, InquiryItem } from '../db.ts';
+import {
+  generateToken,
+  requireAuth,
+  optionalAuth,
+  setAuthCookie,
+  clearAuthCookie,
+  AuthenticatedRequest
+} from '../auth.ts';
+import { processImageUpload, isSafeMediaUrl, isCloudinaryConfigured } from '../media.ts';
+import { sendContactNotification } from '../mailer.ts';
 
 const router = Router();
 
-// Rate limiting map for contact and login endpoints
+// Async route wrapper so rejected promises pass cleanly to Express error handler
+const asyncHandler =
+  (fn: (req: AuthenticatedRequest, res: Response, next: NextFunction) => Promise<void>) =>
+  (req: Request, res: Response, next: NextFunction) => {
+    Promise.resolve(fn(req as AuthenticatedRequest, res, next)).catch(next);
+  };
+
+// Lightweight in-memory rate limiter with periodic cleanup
 const rateLimitMap = new Map<string, { count: number; lastReset: number }>();
-function simpleRateLimit(maxRequests = 10, windowMs = 60000) {
-  return (req: Request, res: Response, next: () => void) => {
+setInterval(() => {
+  const cutoff = Date.now() - 10 * 60 * 1000;
+  for (const [key, entry] of rateLimitMap.entries()) {
+    if (entry.lastReset < cutoff) rateLimitMap.delete(key);
+  }
+}, 5 * 60 * 1000).unref();
+
+function simpleRateLimit(scope: string, maxRequests = 10, windowMs = 60000) {
+  return (req: Request, res: Response, next: NextFunction) => {
     const ip = req.ip || req.socket.remoteAddress || 'unknown';
+    const key = `${scope}:${ip}`;
     const now = Date.now();
-    const record = rateLimitMap.get(ip) || { count: 0, lastReset: now };
+    const record = rateLimitMap.get(key) || { count: 0, lastReset: now };
 
     if (now - record.lastReset > windowMs) {
       record.count = 1;
@@ -26,7 +44,7 @@ function simpleRateLimit(maxRequests = 10, windowMs = 60000) {
       record.count += 1;
     }
 
-    rateLimitMap.set(ip, record);
+    rateLimitMap.set(key, record);
 
     if (record.count > maxRequests) {
       res.status(429).json({ error: 'Too many requests. Please try again in a minute.' });
@@ -36,688 +54,985 @@ function simpleRateLimit(maxRequests = 10, windowMs = 60000) {
   };
 }
 
+function sanitizeSlug(raw: string): string {
+  return raw
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/(^-|-$)/g, '')
+    .slice(0, 120);
+}
+
+function normalizeStringArray(input: unknown, delimiter: ',' | '\n' = ','): string[] {
+  if (Array.isArray(input)) {
+    return input.map((item) => String(item).trim()).filter(Boolean);
+  }
+  if (typeof input === 'string') {
+    return input
+      .split(delimiter)
+      .map((item) => item.trim())
+      .filter(Boolean);
+  }
+  return [];
+}
+
+function isSafeLink(url: string): boolean {
+  const trimmed = url.trim();
+  if (!trimmed) return true;
+  if (trimmed.startsWith('[')) return true; // Editable placeholder like [Your LinkedIn profile]
+  if (trimmed.startsWith('/')) return !trimmed.startsWith('//');
+  try {
+    const parsed = new URL(trimmed);
+    return parsed.protocol === 'https:' || parsed.protocol === 'http:';
+  } catch {
+    return false;
+  }
+}
+
+const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+
+/* ==========================================================================
+   HEALTH CHECK
+   ========================================================================== */
+
+router.get(
+  '/health',
+  asyncHandler(async (_req, res) => {
+    const dbHealth = await checkDatabaseHealth();
+    res.status(dbHealth.ok ? 200 : 503).json({
+      status: dbHealth.ok ? 'ok' : 'degraded',
+      storageMode: dbHealth.storageMode,
+      databaseConnected: dbHealth.ok,
+      mediaStorage: isCloudinaryConfigured() ? 'cloudinary' : 'local',
+      emailConfigured: Boolean(
+        process.env.SMTP_HOST &&
+          process.env.SMTP_USER &&
+          process.env.SMTP_PASS &&
+          process.env.CONTACT_NOTIFICATION_EMAIL
+      )
+    });
+  })
+);
+
 /* ==========================================================================
    AUTH ENDPOINTS
    ========================================================================== */
 
-router.post('/auth/login', simpleRateLimit(15, 60000), (req: Request, res: Response) => {
-  const { email, password } = req.body || {};
+router.get(
+  '/auth/setup-status',
+  asyncHandler(async (_req, res) => {
+    const count = await db.countUsers();
+    const needsSetup = count === 0 && !process.env.ADMIN_DEFAULT_PASSWORD;
+    res.json({ needsSetup });
+  })
+);
 
-  if (!email || !password) {
-    res.status(400).json({ error: 'Email and password are required' });
-    return;
-  }
-
-  const user = db.findUserByEmail(email.trim());
-  if (!user) {
-    res.status(401).json({ error: 'Invalid email or password' });
-    return;
-  }
-
-  const isMatch = bcrypt.compareSync(password, user.passwordHash);
-  if (!isMatch) {
-    res.status(401).json({ error: 'Invalid email or password' });
-    return;
-  }
-
-  const token = generateToken(user);
-
-  res.json({
-    token,
-    user: {
-      id: user.id,
-      email: user.email,
-      name: user.name,
-      role: user.role
-    }
-  });
-});
-
-router.get('/auth/me', requireAuth, (req: AuthenticatedRequest, res: Response) => {
-  if (!req.user) {
-    res.status(401).json({ error: 'Unauthorized' });
-    return;
-  }
-
-  res.json({
-    user: {
-      id: req.user.id,
-      email: req.user.email,
-      name: req.user.name,
-      role: req.user.role
-    }
-  });
-});
-
-router.put('/auth/profile', requireAuth, (req: AuthenticatedRequest, res: Response) => {
-  if (!req.user) {
-    res.status(401).json({ error: 'Unauthorized' });
-    return;
-  }
-
-  const { name, email, currentPassword, newPassword } = req.body || {};
-  const updates: any = {};
-
-  if (name) updates.name = name.trim();
-  if (email) updates.email = email.trim().toLowerCase();
-
-  if (newPassword) {
-    if (!currentPassword) {
-      res.status(400).json({ error: 'Current password is required to set a new password' });
+router.post(
+  '/auth/setup',
+  simpleRateLimit('auth-setup', 10, 60000),
+  asyncHandler(async (req, res) => {
+    const existingCount = await db.countUsers();
+    if (existingCount > 0 || process.env.ADMIN_DEFAULT_PASSWORD) {
+      res.status(403).json({ error: 'Admin account is already configured.' });
       return;
     }
-    const isMatch = bcrypt.compareSync(currentPassword, req.user.passwordHash);
+
+    const { name, email, password } = req.body || {};
+    if (!email || !password || typeof email !== 'string' || typeof password !== 'string') {
+      res.status(400).json({ error: 'Email and password are required.' });
+      return;
+    }
+    const cleanEmail = email.trim().toLowerCase();
+    if (!EMAIL_REGEX.test(cleanEmail)) {
+      res.status(400).json({ error: 'Please provide a valid email address.' });
+      return;
+    }
+    if (password.length < 10) {
+      res.status(400).json({ error: 'Password must be at least 10 characters long.' });
+      return;
+    }
+
+    const passwordHash = await bcrypt.hash(password, 12);
+    const user = await db.createAdminUser({
+      id: 'user-admin-1',
+      email: cleanEmail,
+      passwordHash,
+      name: typeof name === 'string' && name.trim() ? name.trim().slice(0, 120) : 'Muhammad Umar',
+      role: 'admin'
+    });
+
+    const token = generateToken(user);
+    setAuthCookie(req, res, token);
+
+    res.status(201).json({
+      token,
+      user: { id: user.id, email: user.email, name: user.name, role: user.role }
+    });
+  })
+);
+
+router.post(
+  '/auth/login',
+  simpleRateLimit('auth-login', 15, 60000),
+  asyncHandler(async (req, res) => {
+    const { email, password } = req.body || {};
+
+    if (!email || !password || typeof email !== 'string' || typeof password !== 'string') {
+      res.status(400).json({ error: 'Email and password are required.' });
+      return;
+    }
+
+    const user = await db.findUserByEmail(email.trim());
+    if (!user) {
+      res.status(401).json({ error: 'Invalid email or password.' });
+      return;
+    }
+
+    const isMatch = await bcrypt.compare(password, user.passwordHash);
     if (!isMatch) {
-      res.status(400).json({ error: 'Current password does not match' });
+      res.status(401).json({ error: 'Invalid email or password.' });
       return;
     }
-    if (newPassword.length < 6) {
-      res.status(400).json({ error: 'New password must be at least 6 characters' });
-      return;
-    }
-    const salt = bcrypt.genSaltSync(10);
-    updates.passwordHash = bcrypt.hashSync(newPassword, salt);
-  }
 
-  const updated = db.updateUser(req.user.id, updates);
-  if (!updated) {
-    res.status(500).json({ error: 'Failed to update profile' });
-    return;
-  }
+    const token = generateToken(user);
+    setAuthCookie(req, res, token);
 
-  res.json({
-    message: 'Profile updated successfully',
-    user: {
-      id: updated.id,
-      email: updated.email,
-      name: updated.name,
-      role: updated.role
-    }
-  });
+    res.json({
+      token,
+      user: {
+        id: user.id,
+        email: user.email,
+        name: user.name,
+        role: user.role
+      }
+    });
+  })
+);
+
+router.post('/auth/logout', (req: Request, res: Response) => {
+  clearAuthCookie(req, res);
+  res.json({ message: 'Signed out successfully.' });
 });
+
+router.get(
+  '/auth/me',
+  requireAuth,
+  asyncHandler(async (req, res) => {
+    if (!req.user) {
+      res.status(401).json({ error: 'Unauthorized' });
+      return;
+    }
+    res.json({
+      user: {
+        id: req.user.id,
+        email: req.user.email,
+        name: req.user.name,
+        role: req.user.role
+      }
+    });
+  })
+);
+
+router.put(
+  '/auth/profile',
+  requireAuth,
+  asyncHandler(async (req, res) => {
+    if (!req.user) {
+      res.status(401).json({ error: 'Unauthorized' });
+      return;
+    }
+
+    const { name, email, currentPassword, newPassword } = req.body || {};
+    const updates: { name?: string; email?: string; passwordHash?: string } = {};
+
+    if (typeof name === 'string' && name.trim()) {
+      updates.name = name.trim().slice(0, 120);
+    }
+    if (typeof email === 'string' && email.trim()) {
+      const normalized = email.trim().toLowerCase();
+      if (!EMAIL_REGEX.test(normalized)) {
+        res.status(400).json({ error: 'Please provide a valid email address.' });
+        return;
+      }
+      updates.email = normalized;
+    }
+
+    if (newPassword) {
+      if (typeof newPassword !== 'string' || typeof currentPassword !== 'string' || !currentPassword) {
+        res.status(400).json({ error: 'Current password is required to set a new password.' });
+        return;
+      }
+      const isMatch = await bcrypt.compare(currentPassword, req.user.passwordHash);
+      if (!isMatch) {
+        res.status(400).json({ error: 'Current password does not match.' });
+        return;
+      }
+      if (newPassword.length < 10) {
+        res.status(400).json({ error: 'New password must be at least 10 characters long.' });
+        return;
+      }
+      updates.passwordHash = await bcrypt.hash(newPassword, 12);
+    }
+
+    const updated = await db.updateUser(req.user.id, updates);
+    if (!updated) {
+      res.status(500).json({ error: 'Failed to update profile.' });
+      return;
+    }
+
+    res.json({
+      message: 'Profile updated successfully.',
+      user: {
+        id: updated.id,
+        email: updated.email,
+        name: updated.name,
+        role: updated.role
+      }
+    });
+  })
+);
 
 /* ==========================================================================
    PROJECTS
    ========================================================================== */
 
-router.get('/projects', optionalAuth, (req: AuthenticatedRequest, res: Response) => {
-  const isAdmin = !!req.user;
-  const { category, search, all } = req.query;
+router.get(
+  '/projects',
+  optionalAuth,
+  asyncHandler(async (req, res) => {
+    const isAdmin = Boolean(req.user);
+    const { category, search } = req.query;
 
-  let projects = db.getProjects(isAdmin || all === 'true');
+    let projects = await db.getProjects(isAdmin);
 
-  if (category && category !== 'All') {
-    projects = projects.filter(
-      p => p.category.toLowerCase() === String(category).toLowerCase()
-    );
-  }
+    if (category && category !== 'All') {
+      const cat = String(category).toLowerCase();
+      projects = projects.filter((p) => p.category.toLowerCase() === cat);
+    }
 
-  if (search) {
-    const q = String(search).toLowerCase();
-    projects = projects.filter(
-      p =>
-        p.title.toLowerCase().includes(q) ||
-        p.description.toLowerCase().includes(q) ||
-        p.technologies.some(t => t.toLowerCase().includes(q))
-    );
-  }
+    if (search) {
+      const q = String(search).toLowerCase();
+      projects = projects.filter(
+        (p) =>
+          p.title.toLowerCase().includes(q) ||
+          p.description.toLowerCase().includes(q) ||
+          p.technologies.some((t) => t.toLowerCase().includes(q))
+      );
+    }
 
-  res.json({ projects });
-});
+    res.json({ projects });
+  })
+);
 
-router.get('/projects/:slug', (req: Request, res: Response) => {
-  const { slug } = req.params;
-  const project = db.getProjectBySlug(slug) || db.getProjectById(slug);
+router.get(
+  '/projects/:slug',
+  optionalAuth,
+  asyncHandler(async (req, res) => {
+    const { slug } = req.params;
+    const project = (await db.getProjectBySlug(slug)) || (await db.getProjectById(slug));
 
-  if (!project) {
-    res.status(404).json({ error: 'Project not found' });
-    return;
-  }
+    if (!project || (!project.published && !req.user)) {
+      res.status(404).json({ error: 'Project not found.' });
+      return;
+    }
 
-  res.json({ project });
-});
+    res.json({ project });
+  })
+);
 
-router.post('/projects', requireAuth, (req: AuthenticatedRequest, res: Response) => {
-  const {
-    title,
-    slug,
-    category,
-    clientType,
-    description,
-    technologies,
-    mainImage,
-    gallery,
-    features,
-    challenge,
-    solution,
-    results,
-    demoUrl,
-    githubUrl,
-    featured,
-    displayOrder,
-    published,
-    deviceType,
-    showcase3d
-  } = req.body || {};
+router.post(
+  '/projects',
+  requireAuth,
+  asyncHandler(async (req, res) => {
+    const body = req.body || {};
+    if (!body.title || !body.description || typeof body.title !== 'string' || typeof body.description !== 'string') {
+      res.status(400).json({ error: 'Title and description are required.' });
+      return;
+    }
 
-  if (!title || !description) {
-    res.status(400).json({ error: 'Title and description are required' });
-    return;
-  }
+    const mainImage = typeof body.mainImage === 'string' ? body.mainImage.trim() : '';
+    const demoUrl = typeof body.demoUrl === 'string' ? body.demoUrl.trim() : '';
+    const githubUrl = typeof body.githubUrl === 'string' ? body.githubUrl.trim() : '';
 
-  const generatedSlug = slug
-    ? slug.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/(^-|-$)/g, '')
-    : title.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/(^-|-$)/g, '');
+    if (!isSafeMediaUrl(mainImage) || !isSafeLink(demoUrl) || !isSafeLink(githubUrl)) {
+      res.status(400).json({ error: 'Invalid image or link URL format.' });
+      return;
+    }
 
-  const newProject = db.createProject({
-    title,
-    slug: generatedSlug,
-    category: category || 'QA Practice',
-    clientType: clientType || 'QA Practice Project',
-    description,
-    technologies: Array.isArray(technologies) ? technologies : (typeof technologies === 'string' ? technologies.split(',').map(s => s.trim()) : []),
-    mainImage: mainImage || '/assets/qa-exploratory-testing.jpg',
-    gallery: Array.isArray(gallery) ? gallery : [],
-    features: Array.isArray(features) ? features : (typeof features === 'string' ? features.split('\n').filter(Boolean) : []),
-    challenge: challenge || '',
-    solution: solution || '',
-    results: results || '',
-    demoUrl: demoUrl || '',
-    githubUrl: githubUrl || '',
-    featured: !!featured,
-    displayOrder: typeof displayOrder === 'number' ? displayOrder : 99,
-    published: published !== undefined ? !!published : true,
-    deviceType: deviceType || (category === 'Mobile' ? 'mobile' : category === 'SaaS' ? 'desktop' : 'laptop'),
-    showcase3d: showcase3d !== undefined ? !!showcase3d : true
-  });
+    const gallery = normalizeStringArray(body.gallery, '\n').filter(isSafeMediaUrl);
+    const slugSource = typeof body.slug === 'string' && body.slug.trim() ? body.slug : body.title;
+    const generatedSlug = sanitizeSlug(slugSource) || `project-${Date.now()}`;
 
-  res.status(201).json({ message: 'Project created successfully', project: newProject });
-});
+    const newProject = await db.createProject({
+      title: body.title.trim().slice(0, 250),
+      slug: generatedSlug,
+      category: typeof body.category === 'string' && body.category.trim() ? body.category.trim().slice(0, 100) : 'QA Practice',
+      clientType: typeof body.clientType === 'string' && body.clientType.trim() ? body.clientType.trim().slice(0, 120) : 'QA Practice Project',
+      description: body.description.trim(),
+      technologies: normalizeStringArray(body.technologies, ','),
+      mainImage: mainImage || '/assets/qa-exploratory-testing.jpg',
+      gallery,
+      features: normalizeStringArray(body.features, '\n'),
+      challenge: typeof body.challenge === 'string' ? body.challenge.trim() : '',
+      solution: typeof body.solution === 'string' ? body.solution.trim() : '',
+      results: typeof body.results === 'string' ? body.results.trim() : '',
+      demoUrl,
+      githubUrl,
+      featured: Boolean(body.featured),
+      displayOrder: typeof body.displayOrder === 'number' ? body.displayOrder : 99,
+      published: body.published !== undefined ? Boolean(body.published) : true,
+      deviceType: ['desktop', 'laptop', 'mobile', 'tablet'].includes(body.deviceType) ? body.deviceType : 'laptop',
+      showcase3d: body.showcase3d !== undefined ? Boolean(body.showcase3d) : true
+    });
 
-router.put('/projects/:id', requireAuth, (req: AuthenticatedRequest, res: Response) => {
-  const { id } = req.params;
-  const body = req.body || {};
+    res.status(201).json({ message: 'Project created successfully.', project: newProject });
+  })
+);
 
-  if (body.slug) {
-    body.slug = body.slug.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/(^-|-$)/g, '');
-  }
+router.put(
+  '/projects/:id',
+  requireAuth,
+  asyncHandler(async (req, res) => {
+    const { id } = req.params;
+    const body = req.body || {};
+    const updates: Record<string, any> = {};
 
-  if (typeof body.technologies === 'string') {
-    body.technologies = body.technologies.split(',').map((s: string) => s.trim());
-  }
-  if (typeof body.features === 'string') {
-    body.features = body.features.split('\n').map((s: string) => s.trim()).filter(Boolean);
-  }
+    if (typeof body.title === 'string') updates.title = body.title.trim().slice(0, 250);
+    if (typeof body.slug === 'string' && body.slug.trim()) updates.slug = sanitizeSlug(body.slug);
+    if (typeof body.category === 'string') updates.category = body.category.trim().slice(0, 100);
+    if (typeof body.clientType === 'string') updates.clientType = body.clientType.trim().slice(0, 120);
+    if (typeof body.description === 'string') updates.description = body.description.trim();
+    if (body.technologies !== undefined) updates.technologies = normalizeStringArray(body.technologies, ',');
+    if (body.features !== undefined) updates.features = normalizeStringArray(body.features, '\n');
+    if (typeof body.challenge === 'string') updates.challenge = body.challenge.trim();
+    if (typeof body.solution === 'string') updates.solution = body.solution.trim();
+    if (typeof body.results === 'string') updates.results = body.results.trim();
+    if (body.featured !== undefined) updates.featured = Boolean(body.featured);
+    if (body.published !== undefined) updates.published = Boolean(body.published);
+    if (typeof body.displayOrder === 'number' && Number.isFinite(body.displayOrder)) {
+      updates.displayOrder = body.displayOrder;
+    }
+    if (body.showcase3d !== undefined) updates.showcase3d = Boolean(body.showcase3d);
+    if (['desktop', 'laptop', 'mobile', 'tablet'].includes(body.deviceType)) {
+      updates.deviceType = body.deviceType;
+    }
 
-  const updated = db.updateProject(id, body);
-  if (!updated) {
-    res.status(404).json({ error: 'Project not found' });
-    return;
-  }
+    if (typeof body.mainImage === 'string') {
+      const val = body.mainImage.trim();
+      if (!isSafeMediaUrl(val)) {
+        res.status(400).json({ error: 'Invalid main image URL.' });
+        return;
+      }
+      updates.mainImage = val;
+    }
+    if (body.gallery !== undefined) {
+      updates.gallery = normalizeStringArray(body.gallery, '\n').filter(isSafeMediaUrl);
+    }
+    if (typeof body.demoUrl === 'string') {
+      const val = body.demoUrl.trim();
+      if (!isSafeLink(val)) {
+        res.status(400).json({ error: 'Invalid demo URL.' });
+        return;
+      }
+      updates.demoUrl = val;
+    }
+    if (typeof body.githubUrl === 'string') {
+      const val = body.githubUrl.trim();
+      if (!isSafeLink(val)) {
+        res.status(400).json({ error: 'Invalid link URL.' });
+        return;
+      }
+      updates.githubUrl = val;
+    }
 
-  res.json({ message: 'Project updated successfully', project: updated });
-});
+    const updated = await db.updateProject(id, updates);
+    if (!updated) {
+      res.status(404).json({ error: 'Project not found.' });
+      return;
+    }
 
-router.delete('/projects/:id', requireAuth, (req: AuthenticatedRequest, res: Response) => {
-  const { id } = req.params;
-  const deleted = db.deleteProject(id);
-  if (!deleted) {
-    res.status(404).json({ error: 'Project not found' });
-    return;
-  }
+    res.json({ message: 'Project updated successfully.', project: updated });
+  })
+);
 
-  res.json({ message: 'Project deleted successfully' });
-});
+router.delete(
+  '/projects/:id',
+  requireAuth,
+  asyncHandler(async (req, res) => {
+    const deleted = await db.deleteProject(req.params.id);
+    if (!deleted) {
+      res.status(404).json({ error: 'Project not found.' });
+      return;
+    }
+    res.json({ message: 'Project deleted successfully.' });
+  })
+);
 
 /* ==========================================================================
    SERVICES
    ========================================================================== */
 
-router.get('/services', optionalAuth, (req: AuthenticatedRequest, res: Response) => {
-  const isAdmin = !!req.user;
-  const services = db.getServices(isAdmin);
-  res.json({ services });
-});
+router.get(
+  '/services',
+  optionalAuth,
+  asyncHandler(async (req, res) => {
+    const services = await db.getServices(Boolean(req.user));
+    res.json({ services });
+  })
+);
 
-router.post('/services', requireAuth, (req: AuthenticatedRequest, res: Response) => {
-  const { title, description, icon, technologies, displayOrder, published } = req.body || {};
+router.post(
+  '/services',
+  requireAuth,
+  asyncHandler(async (req, res) => {
+    const { title, description, icon, technologies, displayOrder, published } = req.body || {};
 
-  if (!title || !description) {
-    res.status(400).json({ error: 'Title and description are required' });
-    return;
-  }
+    if (!title || !description || typeof title !== 'string' || typeof description !== 'string') {
+      res.status(400).json({ error: 'Title and description are required.' });
+      return;
+    }
 
-  const slug = title.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/(^-|-$)/g, '');
+    const newService = await db.createService({
+      title: title.trim().slice(0, 180),
+      slug: sanitizeSlug(title) || `service-${Date.now()}`,
+      description: description.trim(),
+      icon: typeof icon === 'string' && icon.trim() ? icon.trim().slice(0, 60) : 'CheckSquare',
+      technologies: normalizeStringArray(technologies, ','),
+      displayOrder: typeof displayOrder === 'number' ? displayOrder : 10,
+      published: published !== undefined ? Boolean(published) : true
+    });
 
-  const newService = db.createService({
-    title,
-    slug,
-    description,
-    icon: icon || 'Code2',
-    technologies: Array.isArray(technologies) ? technologies : (typeof technologies === 'string' ? technologies.split(',').map(s => s.trim()) : []),
-    displayOrder: typeof displayOrder === 'number' ? displayOrder : 10,
-    published: published !== undefined ? !!published : true
-  });
+    res.status(201).json({ message: 'Service created successfully.', service: newService });
+  })
+);
 
-  res.status(201).json({ message: 'Service created successfully', service: newService });
-});
+router.put(
+  '/services/:id',
+  requireAuth,
+  asyncHandler(async (req, res) => {
+    const body = req.body || {};
+    const updates: Record<string, any> = {};
 
-router.put('/services/:id', requireAuth, (req: AuthenticatedRequest, res: Response) => {
-  const { id } = req.params;
-  const body = req.body || {};
+    if (typeof body.title === 'string') {
+      updates.title = body.title.trim().slice(0, 180);
+      if (updates.title && typeof body.slug !== 'string') {
+        updates.slug = sanitizeSlug(updates.title);
+      }
+    }
+    if (typeof body.slug === 'string' && body.slug.trim()) updates.slug = sanitizeSlug(body.slug);
+    if (typeof body.description === 'string') updates.description = body.description.trim();
+    if (typeof body.icon === 'string') updates.icon = body.icon.trim().slice(0, 60);
+    if (body.technologies !== undefined) updates.technologies = normalizeStringArray(body.technologies, ',');
+    if (typeof body.displayOrder === 'number' && Number.isFinite(body.displayOrder)) {
+      updates.displayOrder = body.displayOrder;
+    }
+    if (body.published !== undefined) updates.published = Boolean(body.published);
 
-  if (typeof body.technologies === 'string') {
-    body.technologies = body.technologies.split(',').map((s: string) => s.trim());
-  }
+    const updated = await db.updateService(req.params.id, updates);
+    if (!updated) {
+      res.status(404).json({ error: 'Service not found.' });
+      return;
+    }
+    res.json({ message: 'Service updated successfully.', service: updated });
+  })
+);
 
-  const updated = db.updateService(id, body);
-  if (!updated) {
-    res.status(404).json({ error: 'Service not found' });
-    return;
-  }
-
-  res.json({ message: 'Service updated successfully', service: updated });
-});
-
-router.delete('/services/:id', requireAuth, (req: AuthenticatedRequest, res: Response) => {
-  const { id } = req.params;
-  const deleted = db.deleteService(id);
-  if (!deleted) {
-    res.status(404).json({ error: 'Service not found' });
-    return;
-  }
-
-  res.json({ message: 'Service deleted successfully' });
-});
+router.delete(
+  '/services/:id',
+  requireAuth,
+  asyncHandler(async (req, res) => {
+    const deleted = await db.deleteService(req.params.id);
+    if (!deleted) {
+      res.status(404).json({ error: 'Service not found.' });
+      return;
+    }
+    res.json({ message: 'Service deleted successfully.' });
+  })
+);
 
 /* ==========================================================================
    SKILLS
    ========================================================================== */
 
-router.get('/skills', (_req: Request, res: Response) => {
-  const skills = db.getSkills();
-  res.json({ skills });
-});
+router.get(
+  '/skills',
+  asyncHandler(async (_req, res) => {
+    const skills = await db.getSkills();
+    res.json({ skills });
+  })
+);
 
-router.post('/skills', requireAuth, (req: AuthenticatedRequest, res: Response) => {
-  const { name, category, level, displayOrder } = req.body || {};
-  if (!name || !category) {
-    res.status(400).json({ error: 'Skill name and category are required' });
-    return;
-  }
+router.post(
+  '/skills',
+  requireAuth,
+  asyncHandler(async (req, res) => {
+    const { name, category, level, displayOrder } = req.body || {};
+    if (!name || !category || typeof name !== 'string' || typeof category !== 'string') {
+      res.status(400).json({ error: 'Skill name and category are required.' });
+      return;
+    }
 
-  const newSkill = db.createSkill({
-    name,
-    category: category || 'Other',
-    level: typeof level === 'number' ? level : 85,
-    displayOrder: typeof displayOrder === 'number' ? displayOrder : 99
-  });
+    const newSkill = await db.createSkill({
+      name: name.trim().slice(0, 140),
+      category: category.trim().slice(0, 80) as any,
+      level: typeof level === 'number' ? level : 0,
+      displayOrder: typeof displayOrder === 'number' ? displayOrder : 99
+    });
 
-  res.status(201).json({ message: 'Skill created successfully', skill: newSkill });
-});
+    res.status(201).json({ message: 'Skill created successfully.', skill: newSkill });
+  })
+);
 
-router.put('/skills/:id', requireAuth, (req: AuthenticatedRequest, res: Response) => {
-  const { id } = req.params;
-  const updated = db.updateSkill(id, req.body || {});
-  if (!updated) {
-    res.status(404).json({ error: 'Skill not found' });
-    return;
-  }
+router.put(
+  '/skills/:id',
+  requireAuth,
+  asyncHandler(async (req, res) => {
+    const body = req.body || {};
+    const updates: Record<string, any> = {};
+    if (typeof body.name === 'string') updates.name = body.name.trim().slice(0, 140);
+    if (typeof body.category === 'string') updates.category = body.category.trim().slice(0, 80);
+    if (typeof body.level === 'number' && Number.isFinite(body.level)) updates.level = body.level;
+    if (typeof body.displayOrder === 'number' && Number.isFinite(body.displayOrder)) {
+      updates.displayOrder = body.displayOrder;
+    }
 
-  res.json({ message: 'Skill updated successfully', skill: updated });
-});
+    const updated = await db.updateSkill(req.params.id, updates);
+    if (!updated) {
+      res.status(404).json({ error: 'Skill not found.' });
+      return;
+    }
+    res.json({ message: 'Skill updated successfully.', skill: updated });
+  })
+);
 
-router.delete('/skills/:id', requireAuth, (req: AuthenticatedRequest, res: Response) => {
-  const { id } = req.params;
-  const deleted = db.deleteSkill(id);
-  if (!deleted) {
-    res.status(404).json({ error: 'Skill not found' });
-    return;
-  }
-
-  res.json({ message: 'Skill deleted successfully' });
-});
+router.delete(
+  '/skills/:id',
+  requireAuth,
+  asyncHandler(async (req, res) => {
+    const deleted = await db.deleteSkill(req.params.id);
+    if (!deleted) {
+      res.status(404).json({ error: 'Skill not found.' });
+      return;
+    }
+    res.json({ message: 'Skill deleted successfully.' });
+  })
+);
 
 /* ==========================================================================
    TOOLS
    ========================================================================== */
 
-router.get('/tools', (_req: Request, res: Response) => {
-  const tools = db.getTools();
-  res.json({ tools });
-});
+router.get(
+  '/tools',
+  asyncHandler(async (_req, res) => {
+    const tools = await db.getTools();
+    res.json({ tools });
+  })
+);
 
-router.post('/tools', requireAuth, (req: AuthenticatedRequest, res: Response) => {
-  const { name, role, icon, displayOrder } = req.body || {};
-  if (!name || !String(name).trim()) {
-    res.status(400).json({ error: 'Tool name is required' });
-    return;
-  }
+router.post(
+  '/tools',
+  requireAuth,
+  asyncHandler(async (req, res) => {
+    const { name, role, icon, displayOrder } = req.body || {};
+    if (!name || typeof name !== 'string' || !name.trim()) {
+      res.status(400).json({ error: 'Tool name is required.' });
+      return;
+    }
 
-  const newTool = db.createTool({
-    name: String(name).trim(),
-    role: role ? String(role).trim() : '',
-    icon: icon ? String(icon).trim() : 'Wrench',
-    displayOrder: typeof displayOrder === 'number' ? displayOrder : 99
-  });
+    const newTool = await db.createTool({
+      name: name.trim().slice(0, 140),
+      role: typeof role === 'string' ? role.trim().slice(0, 240) : '',
+      icon: typeof icon === 'string' && icon.trim() ? icon.trim().slice(0, 60) : 'Wrench',
+      displayOrder: typeof displayOrder === 'number' ? displayOrder : 99
+    });
 
-  res.status(201).json({ message: 'Tool created successfully', tool: newTool });
-});
+    res.status(201).json({ message: 'Tool created successfully.', tool: newTool });
+  })
+);
 
-router.put('/tools/:id', requireAuth, (req: AuthenticatedRequest, res: Response) => {
-  const { id } = req.params;
-  const updated = db.updateTool(id, req.body || {});
-  if (!updated) {
-    res.status(404).json({ error: 'Tool not found' });
-    return;
-  }
+router.put(
+  '/tools/:id',
+  requireAuth,
+  asyncHandler(async (req, res) => {
+    const body = req.body || {};
+    const updates: Record<string, any> = {};
+    if (typeof body.name === 'string') updates.name = body.name.trim().slice(0, 140);
+    if (typeof body.role === 'string') updates.role = body.role.trim().slice(0, 240);
+    if (typeof body.icon === 'string') updates.icon = body.icon.trim().slice(0, 60);
+    if (typeof body.displayOrder === 'number' && Number.isFinite(body.displayOrder)) {
+      updates.displayOrder = body.displayOrder;
+    }
 
-  res.json({ message: 'Tool updated successfully', tool: updated });
-});
+    const updated = await db.updateTool(req.params.id, updates);
+    if (!updated) {
+      res.status(404).json({ error: 'Tool not found.' });
+      return;
+    }
+    res.json({ message: 'Tool updated successfully.', tool: updated });
+  })
+);
 
-router.delete('/tools/:id', requireAuth, (req: AuthenticatedRequest, res: Response) => {
-  const { id } = req.params;
-  const deleted = db.deleteTool(id);
-  if (!deleted) {
-    res.status(404).json({ error: 'Tool not found' });
-    return;
-  }
-
-  res.json({ message: 'Tool deleted successfully' });
-});
+router.delete(
+  '/tools/:id',
+  requireAuth,
+  asyncHandler(async (req, res) => {
+    const deleted = await db.deleteTool(req.params.id);
+    if (!deleted) {
+      res.status(404).json({ error: 'Tool not found.' });
+      return;
+    }
+    res.json({ message: 'Tool deleted successfully.' });
+  })
+);
 
 /* ==========================================================================
-   TESTIMONIALS
+   TESTIMONIALS / REFERENCES
    ========================================================================== */
 
-router.get('/testimonials', optionalAuth, (req: AuthenticatedRequest, res: Response) => {
-  const isAdmin = !!req.user;
-  const testimonials = db.getTestimonials(isAdmin);
-  res.json({ testimonials });
-});
+router.get(
+  '/testimonials',
+  optionalAuth,
+  asyncHandler(async (req, res) => {
+    const testimonials = await db.getTestimonials(Boolean(req.user));
+    res.json({ testimonials });
+  })
+);
 
-router.post('/testimonials', requireAuth, (req: AuthenticatedRequest, res: Response) => {
-  const { clientName, position, company, testimonial, avatar, rating, platform, published, displayOrder } = req.body || {};
+router.post(
+  '/testimonials',
+  requireAuth,
+  asyncHandler(async (req, res) => {
+    const body = req.body || {};
+    if (!body.clientName || !body.testimonial || typeof body.clientName !== 'string' || typeof body.testimonial !== 'string') {
+      res.status(400).json({ error: 'Name and reference quote are required.' });
+      return;
+    }
+    const avatar = typeof body.avatar === 'string' ? body.avatar.trim() : '';
+    if (!isSafeMediaUrl(avatar)) {
+      res.status(400).json({ error: 'Invalid avatar URL.' });
+      return;
+    }
 
-  if (!clientName || !testimonial) {
-    res.status(400).json({ error: 'Client name and testimonial are required' });
-    return;
-  }
+    const newTestimonial = await db.createTestimonial({
+      clientName: body.clientName.trim().slice(0, 140),
+      position: typeof body.position === 'string' ? body.position.trim().slice(0, 140) : '',
+      company: typeof body.company === 'string' ? body.company.trim().slice(0, 140) : '',
+      testimonial: body.testimonial.trim(),
+      avatar,
+      rating: typeof body.rating === 'number' ? Math.min(5, Math.max(1, body.rating)) : 5,
+      platform: typeof body.platform === 'string' && body.platform.trim() ? body.platform.trim().slice(0, 80) : 'Direct Reference',
+      published: body.published !== undefined ? Boolean(body.published) : true,
+      displayOrder: typeof body.displayOrder === 'number' ? body.displayOrder : 99
+    });
 
-  const newTestimonial = db.createTestimonial({
-    clientName,
-    position: position || 'Client',
-    company: company || '',
-    testimonial,
-    avatar: avatar || '',
-    rating: typeof rating === 'number' ? rating : 5,
-    platform: platform || 'Direct Reference',
-    published: published !== undefined ? !!published : true,
-    displayOrder: typeof displayOrder === 'number' ? displayOrder : 99
-  });
+    res.status(201).json({ message: 'Reference created successfully.', testimonial: newTestimonial });
+  })
+);
 
-  res.status(201).json({ message: 'Testimonial created successfully', testimonial: newTestimonial });
-});
+router.put(
+  '/testimonials/:id',
+  requireAuth,
+  asyncHandler(async (req, res) => {
+    const body = req.body || {};
+    const updates: Record<string, any> = {};
+    if (typeof body.clientName === 'string') updates.clientName = body.clientName.trim().slice(0, 140);
+    if (typeof body.position === 'string') updates.position = body.position.trim().slice(0, 140);
+    if (typeof body.company === 'string') updates.company = body.company.trim().slice(0, 140);
+    if (typeof body.testimonial === 'string') updates.testimonial = body.testimonial.trim();
+    if (typeof body.platform === 'string') updates.platform = body.platform.trim().slice(0, 80);
+    if (typeof body.rating === 'number' && Number.isFinite(body.rating)) {
+      updates.rating = Math.min(5, Math.max(1, body.rating));
+    }
+    if (body.published !== undefined) updates.published = Boolean(body.published);
+    if (typeof body.displayOrder === 'number' && Number.isFinite(body.displayOrder)) {
+      updates.displayOrder = body.displayOrder;
+    }
+    if (typeof body.avatar === 'string') {
+      const val = body.avatar.trim();
+      if (!isSafeMediaUrl(val)) {
+        res.status(400).json({ error: 'Invalid avatar URL.' });
+        return;
+      }
+      updates.avatar = val;
+    }
 
-router.put('/testimonials/:id', requireAuth, (req: AuthenticatedRequest, res: Response) => {
-  const { id } = req.params;
-  const updated = db.updateTestimonial(id, req.body || {});
-  if (!updated) {
-    res.status(404).json({ error: 'Testimonial not found' });
-    return;
-  }
+    const updated = await db.updateTestimonial(req.params.id, updates);
+    if (!updated) {
+      res.status(404).json({ error: 'Reference not found.' });
+      return;
+    }
+    res.json({ message: 'Reference updated successfully.', testimonial: updated });
+  })
+);
 
-  res.json({ message: 'Testimonial updated successfully', testimonial: updated });
-});
-
-router.delete('/testimonials/:id', requireAuth, (req: AuthenticatedRequest, res: Response) => {
-  const { id } = req.params;
-  const deleted = db.deleteTestimonial(id);
-  if (!deleted) {
-    res.status(404).json({ error: 'Testimonial not found' });
-    return;
-  }
-
-  res.json({ message: 'Testimonial deleted successfully' });
-});
+router.delete(
+  '/testimonials/:id',
+  requireAuth,
+  asyncHandler(async (req, res) => {
+    const deleted = await db.deleteTestimonial(req.params.id);
+    if (!deleted) {
+      res.status(404).json({ error: 'Reference not found.' });
+      return;
+    }
+    res.json({ message: 'Reference deleted successfully.' });
+  })
+);
 
 /* ==========================================================================
    SITE SETTINGS & ABOUT
    ========================================================================== */
 
-router.get('/settings', (_req: Request, res: Response) => {
-  const settings = db.getSettings();
-  res.json({ settings });
-});
+router.get(
+  '/settings',
+  asyncHandler(async (_req, res) => {
+    const settings = await db.getSettings();
+    res.json({ settings });
+  })
+);
 
-router.put('/settings', requireAuth, (req: AuthenticatedRequest, res: Response) => {
-  const updated = db.updateSettings(req.body || {});
-  res.json({ message: 'Settings updated successfully', settings: updated });
-});
+router.put(
+  '/settings',
+  requireAuth,
+  asyncHandler(async (req, res) => {
+    const body = req.body || {};
+    const updates: Record<string, any> = {};
+    const stringFields = [
+      'name',
+      'title',
+      'roleLabel',
+      'heroHeadline',
+      'heroSubtitle',
+      'email',
+      'phone',
+      'location',
+      'seoTitle',
+      'seoDescription',
+      'availabilityStatus',
+      'googleSearchConsole'
+    ];
+    for (const field of stringFields) {
+      if (typeof body[field] === 'string') updates[field] = body[field].trim();
+    }
 
-router.get('/about', (_req: Request, res: Response) => {
-  const about = db.getAbout();
-  res.json({ about });
-});
+    const urlFields = ['fiverrUrl', 'linkedinUrl', 'githubUrl', 'portraitUrl', 'siteUrl', 'defaultOgImage'];
+    for (const field of urlFields) {
+      if (typeof body[field] === 'string') {
+        const val = body[field].trim();
+        if (!isSafeLink(val)) {
+          res.status(400).json({ error: `Invalid URL value for ${field}.` });
+          return;
+        }
+        updates[field] = val;
+      }
+    }
 
-router.put('/about', requireAuth, (req: AuthenticatedRequest, res: Response) => {
-  const updated = db.updateAbout(req.body || {});
-  res.json({ message: 'About information updated successfully', about: updated });
-});
+    const numFields = ['completedProjects', 'satisfiedClients', 'yearsExperience', 'countriesServed'];
+    for (const field of numFields) {
+      if (typeof body[field] === 'number' && Number.isFinite(body[field])) {
+        updates[field] = Math.max(0, Math.floor(body[field]));
+      }
+    }
 
-router.post('/upload/portrait', requireAuth, (req: AuthenticatedRequest, res: Response) => {
-  try {
+    const updated = await db.updateSettings(updates);
+    res.json({ message: 'Settings updated successfully.', settings: updated });
+  })
+);
+
+router.get(
+  '/about',
+  asyncHandler(async (_req, res) => {
+    const about = await db.getAbout();
+    res.json({ about });
+  })
+);
+
+router.put(
+  '/about',
+  requireAuth,
+  asyncHandler(async (req, res) => {
+    const body = req.body || {};
+    const updates: Record<string, any> = {};
+    if (typeof body.intro === 'string') updates.intro = body.intro.trim();
+    if (typeof body.bio === 'string') updates.bio = body.bio.trim();
+    if (body.highlights !== undefined) updates.highlights = normalizeStringArray(body.highlights, '\n');
+    if (typeof body.resumeUrl === 'string') {
+      const val = body.resumeUrl.trim();
+      if (!isSafeLink(val)) {
+        res.status(400).json({ error: 'Invalid resume URL.' });
+        return;
+      }
+      updates.resumeUrl = val;
+    }
+
+    const updated = await db.updateAbout(updates);
+    res.json({ message: 'About information updated successfully.', about: updated });
+  })
+);
+
+/* ==========================================================================
+   MEDIA UPLOADS (Optional Cloudinary + Safe Local Storage Fallback)
+   ========================================================================== */
+
+router.post(
+  '/upload/portrait',
+  requireAuth,
+  asyncHandler(async (req, res) => {
     const { image } = req.body || {};
-    if (!image || typeof image !== 'string') {
-      res.status(400).json({ error: 'Image data or URL is required' });
+    if (typeof image !== 'string') {
+      res.status(400).json({ error: 'Image data or URL is required.' });
       return;
     }
 
-    let finalUrl = image;
+    const finalUrl = await processImageUpload({
+      dataOrUrl: image,
+      folder: 'portrait',
+      baseName: 'profile-portrait',
+      maxBytes: 5 * 1024 * 1024
+    });
 
-    if (image.startsWith('data:image/')) {
-      const matches = image.match(/^data:image\/([a-zA-Z0-9+]+);base64,(.+)$/);
-      if (!matches) {
-        res.status(400).json({ error: 'Invalid base64 image data' });
-        return;
-      }
-
-      const extension = matches[1].replace('jpeg', 'jpg');
-      const base64Data = matches[2];
-      const buffer = Buffer.from(base64Data, 'base64');
-
-      const publicAssetsDir = path.resolve(__dirname, '../../public/assets');
-      if (!fs.existsSync(publicAssetsDir)) {
-        fs.mkdirSync(publicAssetsDir, { recursive: true });
-      }
-
-      // Save main official portrait file
-      const portraitPathPng = path.join(publicAssetsDir, 'profile-portrait.png');
-      const portraitPathJpg = path.join(publicAssetsDir, 'profile-portrait.jpg');
-      fs.writeFileSync(portraitPathPng, buffer);
-      fs.writeFileSync(portraitPathJpg, buffer);
-
-      // Also save timestamped version for cache-busting
-      const timestamp = Date.now();
-      const customFilename = `portrait-updated-${timestamp}.${extension === 'png' ? 'png' : 'jpg'}`;
-      fs.writeFileSync(path.join(publicAssetsDir, customFilename), buffer);
-
-      // Mirror to dist/assets if built
-      const distAssetsDir = path.resolve(__dirname, '../../dist/assets');
-      if (fs.existsSync(distAssetsDir)) {
-        fs.writeFileSync(path.join(distAssetsDir, 'profile-portrait.png'), buffer);
-        fs.writeFileSync(path.join(distAssetsDir, 'profile-portrait.jpg'), buffer);
-        fs.writeFileSync(path.join(distAssetsDir, customFilename), buffer);
-      }
-
-      finalUrl = `/assets/${customFilename}`;
-    }
-
-    const updatedSettings = db.updateSettings({ portraitUrl: finalUrl });
+    const updatedSettings = await db.updateSettings({ portraitUrl: finalUrl });
 
     res.json({
-      message: 'Profile portrait image updated successfully!',
+      message: 'Profile portrait updated successfully.',
       portraitUrl: finalUrl,
       settings: updatedSettings
     });
-  } catch (err: any) {
-    console.error('Error uploading portrait:', err);
-    res.status(500).json({ error: err.message || 'Failed to process portrait image upload' });
-  }
-});
+  })
+);
 
-router.post('/upload/project-image', requireAuth, (req: AuthenticatedRequest, res: Response) => {
-  try {
+router.post(
+  '/upload/project-image',
+  requireAuth,
+  asyncHandler(async (req, res) => {
     const { image, filename } = req.body || {};
-    if (!image || typeof image !== 'string') {
-      res.status(400).json({ error: 'Image data or URL is required' });
+    if (typeof image !== 'string' || !image.trim()) {
+      res.status(400).json({ error: 'Image data or URL is required.' });
       return;
     }
 
-    let finalUrl = image;
-
-    if (image.startsWith('data:image/')) {
-      const matches = image.match(/^data:image\/([a-zA-Z0-9+]+);base64,(.+)$/);
-      if (!matches) {
-        res.status(400).json({ error: 'Invalid base64 image data' });
-        return;
-      }
-
-      const extension = matches[1].replace('jpeg', 'jpg');
-      const base64Data = matches[2];
-      const buffer = Buffer.from(base64Data, 'base64');
-
-      const projectsAssetsDir = path.resolve(__dirname, '../../public/assets/projects');
-      if (!fs.existsSync(projectsAssetsDir)) {
-        fs.mkdirSync(projectsAssetsDir, { recursive: true });
-      }
-
-      const safeBaseName = filename
-        ? filename.replace(/[^a-zA-Z0-9_-]/g, '_').toLowerCase().slice(0, 30)
-        : 'project';
-      const timestamp = Date.now();
-      const generatedFilename = `${safeBaseName}-${timestamp}.${extension === 'png' ? 'png' : 'jpg'}`;
-      fs.writeFileSync(path.join(projectsAssetsDir, generatedFilename), buffer);
-
-      // Also mirror to dist/assets/projects if built
-      const distProjectsDir = path.resolve(__dirname, '../../dist/assets/projects');
-      try {
-        if (!fs.existsSync(distProjectsDir)) {
-          fs.mkdirSync(distProjectsDir, { recursive: true });
-        }
-        fs.writeFileSync(path.join(distProjectsDir, generatedFilename), buffer);
-      } catch {
-        // If dist folder doesn't exist yet, ignore
-      }
-
-      finalUrl = `/assets/projects/${generatedFilename}`;
-    }
+    const finalUrl = await processImageUpload({
+      dataOrUrl: image,
+      folder: 'projects',
+      baseName: typeof filename === 'string' ? filename : 'project',
+      maxBytes: 8 * 1024 * 1024
+    });
 
     res.json({
-      message: 'Project image uploaded successfully!',
+      message: 'Project image uploaded successfully.',
       imageUrl: finalUrl
     });
-  } catch (err: any) {
-    console.error('Error uploading project image:', err);
-    res.status(500).json({ error: err.message || 'Failed to process project image upload' });
-  }
-});
+  })
+);
 
 /* ==========================================================================
    CONTACT INQUIRIES
    ========================================================================== */
 
-router.post('/contact', simpleRateLimit(5, 60000), (req: Request, res: Response) => {
-  const { name, email, company, projectType, budget, timeline, message } = req.body || {};
+router.post(
+  '/contact',
+  simpleRateLimit('contact', 5, 60000),
+  asyncHandler(async (req, res) => {
+    const { name, email, company, projectType, budget, timeline, message } = req.body || {};
 
-  if (!name || !email || !message) {
-    res.status(400).json({ error: 'Name, email, and message are required.' });
-    return;
-  }
+    if (!name || !email || !message || typeof name !== 'string' || typeof email !== 'string' || typeof message !== 'string') {
+      res.status(400).json({ error: 'Name, email, and message are required.' });
+      return;
+    }
 
-  // Basic email pattern validation
-  const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
-  if (!emailRegex.test(email)) {
-    res.status(400).json({ error: 'Please provide a valid email address.' });
-    return;
-  }
+    const cleanEmail = email.trim().toLowerCase();
+    if (!EMAIL_REGEX.test(cleanEmail)) {
+      res.status(400).json({ error: 'Please provide a valid email address.' });
+      return;
+    }
 
-  const inquiry = db.createInquiry({
-    name: name.trim(),
-    email: email.trim().toLowerCase(),
-    company: company ? company.trim() : '',
-    projectType: projectType || 'Functional Testing',
-    budget: budget || 'Discussion / Opportunity',
-    timeline: timeline ? timeline.trim() : '',
-    message: message.trim()
-  });
+    const cleanMessage = message.trim();
+    if (cleanMessage.length < 5 || cleanMessage.length > 5000) {
+      res.status(400).json({ error: 'Message must be between 5 and 5,000 characters.' });
+      return;
+    }
 
-  res.status(201).json({
-    message: 'Thank you for reaching out! Your message has been received and Muhammad Umar will get back to you soon.',
-    inquiryId: inquiry.id
-  });
-});
+    const inquiry = await db.createInquiry({
+      name: name.trim().slice(0, 140),
+      email: cleanEmail,
+      company: typeof company === 'string' ? company.trim().slice(0, 140) : '',
+      projectType: typeof projectType === 'string' && projectType.trim() ? projectType.trim().slice(0, 140) : 'Functional Testing',
+      budget: typeof budget === 'string' && budget.trim() ? budget.trim().slice(0, 140) : 'Discussion / Opportunity',
+      timeline: typeof timeline === 'string' ? timeline.trim().slice(0, 140) : '',
+      message: cleanMessage
+    });
 
-router.get('/inquiries', requireAuth, (_req: AuthenticatedRequest, res: Response) => {
-  const inquiries = db.getInquiries();
-  res.json({ inquiries });
-});
+    // Send optional SMTP notification without delaying/blocking persistence
+    void sendContactNotification({
+      id: inquiry.id,
+      name: inquiry.name,
+      email: inquiry.email,
+      company: inquiry.company,
+      projectType: inquiry.projectType,
+      budget: inquiry.budget,
+      timeline: inquiry.timeline,
+      message: inquiry.message
+    });
 
-router.put('/inquiries/:id/status', requireAuth, (req: AuthenticatedRequest, res: Response) => {
-  const { id } = req.params;
-  const { status } = req.body || {};
+    res.status(201).json({
+      message: 'Thank you for reaching out! Your message has been received and Muhammad Umar will get back to you soon.',
+      inquiryId: inquiry.id
+    });
+  })
+);
 
-  const validStatuses = ['New', 'Contacted', 'In Progress', 'Completed', 'Archived'];
-  if (!validStatuses.includes(status)) {
-    res.status(400).json({ error: 'Invalid status' });
-    return;
-  }
+router.get(
+  '/inquiries',
+  requireAuth,
+  asyncHandler(async (_req, res) => {
+    const inquiries = await db.getInquiries();
+    res.json({ inquiries });
+  })
+);
 
-  const updated = db.updateInquiryStatus(id, status);
-  if (!updated) {
-    res.status(404).json({ error: 'Inquiry not found' });
-    return;
-  }
+router.put(
+  '/inquiries/:id/status',
+  requireAuth,
+  asyncHandler(async (req, res) => {
+    const { status } = req.body || {};
+    const validStatuses: InquiryItem['status'][] = ['New', 'Contacted', 'In Progress', 'Completed', 'Archived'];
+    if (!validStatuses.includes(status)) {
+      res.status(400).json({ error: 'Invalid status.' });
+      return;
+    }
 
-  res.json({ message: 'Inquiry status updated successfully', inquiry: updated });
-});
+    const updated = await db.updateInquiryStatus(req.params.id, status);
+    if (!updated) {
+      res.status(404).json({ error: 'Message not found.' });
+      return;
+    }
+    res.json({ message: 'Status updated successfully.', inquiry: updated });
+  })
+);
 
-router.delete('/inquiries/:id', requireAuth, (req: AuthenticatedRequest, res: Response) => {
-  const { id } = req.params;
-  const deleted = db.deleteInquiry(id);
-  if (!deleted) {
-    res.status(404).json({ error: 'Inquiry not found' });
-    return;
-  }
-
-  res.json({ message: 'Inquiry deleted successfully' });
-});
+router.delete(
+  '/inquiries/:id',
+  requireAuth,
+  asyncHandler(async (req, res) => {
+    const deleted = await db.deleteInquiry(req.params.id);
+    if (!deleted) {
+      res.status(404).json({ error: 'Message not found.' });
+      return;
+    }
+    res.json({ message: 'Message deleted successfully.' });
+  })
+);
 
 /* ==========================================================================
    DASHBOARD METRICS
    ========================================================================== */
 
-router.get('/dashboard/stats', requireAuth, (_req: AuthenticatedRequest, res: Response) => {
-  const state = db.getState();
-  const inquiries = state.inquiries || [];
-  const newInquiries = inquiries.filter(i => i.status === 'New').length;
-
-  res.json({
-    stats: {
-      totalProjects: state.projects.length,
-      publishedProjects: state.projects.filter(p => p.published).length,
-      totalServices: state.services.length,
-      publishedServices: state.services.filter(s => s.published).length,
-      totalSkills: state.skills.length,
-      totalTools: Array.isArray(state.tools) ? state.tools.length : 0,
-      totalTestimonials: state.testimonials.length,
-      totalInquiries: inquiries.length,
-      newInquiries,
-      isMongoConnected: db.getIsMongoConnected()
-    },
-    recentInquiries: inquiries.slice(0, 5),
-    recentProjects: state.projects.slice(0, 5)
-  });
-});
+router.get(
+  '/dashboard/stats',
+  requireAuth,
+  asyncHandler(async (_req, res) => {
+    const summary = await db.getDashboardSummary();
+    res.json(summary);
+  })
+);
 
 export default router;

@@ -1,11 +1,128 @@
+import crypto from 'crypto';
 import { Request, Response, NextFunction } from 'express';
 import jwt from 'jsonwebtoken';
 import { db, AdminUser } from './db.ts';
 
-const JWT_SECRET = process.env.JWT_SECRET || 'arqam_portfolio_jwt_secret_change_in_production_key_2026';
+const COOKIE_NAME = 'mu_admin_token';
+const SESSION_TTL_SECONDS = 7 * 24 * 60 * 60; // 7 days
+
+const JWT_SECRET =
+  process.env.JWT_SECRET && process.env.JWT_SECRET.trim().length >= 16
+    ? process.env.JWT_SECRET.trim()
+    : crypto.randomBytes(32).toString('hex');
+
+if (!process.env.JWT_SECRET && process.env.NODE_ENV === 'production') {
+  console.warn(
+    '[auth] WARNING: JWT_SECRET is not set. Using a temporary per-process secret — admin sessions will reset on restart. Set JWT_SECRET in your Hostinger environment variables.'
+  );
+}
 
 export interface AuthenticatedRequest extends Request {
   user?: AdminUser;
+  authSource?: 'bearer' | 'cookie';
+}
+
+export function isHttpsRequest(req: Request): boolean {
+  if (req.secure) return true;
+  const proto = String(req.headers['x-forwarded-proto'] || '').split(',')[0].trim().toLowerCase();
+  return proto === 'https';
+}
+
+function parseCookies(header?: string): Record<string, string> {
+  const result: Record<string, string> = {};
+  if (!header) return result;
+  for (const part of header.split(';')) {
+    const idx = part.indexOf('=');
+    if (idx === -1) continue;
+    const key = part.slice(0, idx).trim();
+    const val = part.slice(idx + 1).trim();
+    if (key) {
+      try {
+        result[key] = decodeURIComponent(val);
+      } catch {
+        result[key] = val;
+      }
+    }
+  }
+  return result;
+}
+
+function extractToken(req: Request): { token: string | null; source: 'bearer' | 'cookie' | null } {
+  const authHeader = req.headers.authorization;
+  if (authHeader && authHeader.startsWith('Bearer ')) {
+    const bearerToken = authHeader.slice(7).trim();
+    if (bearerToken) return { token: bearerToken, source: 'bearer' };
+  }
+
+  const cookies = parseCookies(req.headers.cookie);
+  if (cookies[COOKIE_NAME]) {
+    return { token: cookies[COOKIE_NAME], source: 'cookie' };
+  }
+
+  return { token: null, source: null };
+}
+
+function isAllowedOriginForCsrf(req: Request): boolean {
+  // Custom header proves same-origin XHR/fetch intent
+  if (req.headers['x-requested-with']) return true;
+
+  const origin = req.headers.origin;
+  if (!origin) return false;
+
+  try {
+    const originHost = new URL(origin).host.toLowerCase();
+    const forwardedHost = String(req.headers['x-forwarded-host'] || '')
+      .split(',')[0]
+      .trim()
+      .toLowerCase();
+    const host = String(req.headers.host || '').trim().toLowerCase();
+
+    if (originHost === host || (forwardedHost && originHost === forwardedHost)) {
+      return true;
+    }
+
+    const configuredOrigins = [
+      process.env.APP_URL,
+      ...(process.env.ALLOWED_ORIGINS || '').split(',')
+    ]
+      .map((s) => (s || '').trim())
+      .filter(Boolean);
+
+    for (const candidate of configuredOrigins) {
+      try {
+        if (new URL(candidate).host.toLowerCase() === originHost) return true;
+      } catch {
+        // Ignore malformed entry
+      }
+    }
+  } catch {
+    return false;
+  }
+
+  return false;
+}
+
+export function setAuthCookie(req: Request, res: Response, token: string) {
+  const isHttps = isHttpsRequest(req);
+  res.cookie(COOKIE_NAME, token, {
+    httpOnly: true,
+    secure: isHttps,
+    sameSite: isHttps ? 'none' : 'lax',
+    ...(isHttps ? { partitioned: true } : {}),
+    maxAge: SESSION_TTL_SECONDS * 1000,
+    path: '/'
+  });
+}
+
+export function clearAuthCookie(req: Request, res: Response) {
+  const isHttps = isHttpsRequest(req);
+  res.clearCookie(COOKIE_NAME, {
+    httpOnly: true,
+    secure: isHttps,
+    sameSite: isHttps ? 'none' : 'lax',
+    ...(isHttps ? { partitioned: true } : {}),
+    path: '/'
+  });
 }
 
 export function generateToken(user: AdminUser): string {
@@ -16,54 +133,71 @@ export function generateToken(user: AdminUser): string {
       role: user.role
     },
     JWT_SECRET,
-    { expiresIn: '7d' }
+    { expiresIn: SESSION_TTL_SECONDS }
   );
 }
 
-export function verifyToken(token: string): any {
+export function verifyToken(token: string): { id?: string; email?: string; role?: string } | null {
   try {
-    return jwt.verify(token, JWT_SECRET);
-  } catch (err) {
+    const decoded = jwt.verify(token, JWT_SECRET);
+    if (typeof decoded === 'string') return null;
+    return decoded as { id?: string; email?: string; role?: string };
+  } catch {
     return null;
   }
 }
 
-export function requireAuth(req: AuthenticatedRequest, res: Response, next: NextFunction) {
-  const authHeader = req.headers.authorization;
-  if (!authHeader || !authHeader.startsWith('Bearer ')) {
-    res.status(401).json({ error: 'Unauthorized: Missing or invalid token' });
-    return;
+export async function requireAuth(req: AuthenticatedRequest, res: Response, next: NextFunction) {
+  try {
+    const { token, source } = extractToken(req);
+    if (!token || !source) {
+      res.status(401).json({ error: 'Unauthorized: Please sign in to continue.' });
+      return;
+    }
+
+    // Protect cookie-authenticated state-changing requests against CSRF
+    const isMutation = ['POST', 'PUT', 'PATCH', 'DELETE'].includes(req.method.toUpperCase());
+    if (source === 'cookie' && isMutation && !isAllowedOriginForCsrf(req)) {
+      res.status(403).json({ error: 'Forbidden: Cross-origin request rejected.' });
+      return;
+    }
+
+    const decoded = verifyToken(token);
+    if (!decoded || !decoded.id) {
+      res.status(401).json({ error: 'Unauthorized: Session expired or invalid.' });
+      return;
+    }
+
+    const user = await db.findUserById(decoded.id);
+    if (!user) {
+      res.status(401).json({ error: 'Unauthorized: Account not found.' });
+      return;
+    }
+
+    req.user = user;
+    req.authSource = source;
+    next();
+  } catch (err) {
+    console.error('[auth] Authentication error:', err);
+    res.status(500).json({ error: 'Authentication verification failed.' });
   }
-
-  const token = authHeader.split(' ')[1];
-  const decoded = verifyToken(token);
-
-  if (!decoded || !decoded.id) {
-    res.status(401).json({ error: 'Unauthorized: Token expired or invalid' });
-    return;
-  }
-
-  const user = db.findUserById(decoded.id);
-  if (!user) {
-    res.status(401).json({ error: 'Unauthorized: User not found' });
-    return;
-  }
-
-  req.user = user;
-  next();
 }
 
-export function optionalAuth(req: AuthenticatedRequest, _res: Response, next: NextFunction) {
-  const authHeader = req.headers.authorization;
-  if (authHeader && authHeader.startsWith('Bearer ')) {
-    const token = authHeader.split(' ')[1];
-    const decoded = verifyToken(token);
-    if (decoded && decoded.id) {
-      const user = db.findUserById(decoded.id);
-      if (user) {
-        req.user = user;
+export async function optionalAuth(req: AuthenticatedRequest, _res: Response, next: NextFunction) {
+  try {
+    const { token, source } = extractToken(req);
+    if (token && source) {
+      const decoded = verifyToken(token);
+      if (decoded && decoded.id) {
+        const user = await db.findUserById(decoded.id);
+        if (user) {
+          req.user = user;
+          req.authSource = source;
+        }
       }
     }
+  } catch {
+    // Non-fatal for optional auth
   }
   next();
 }
