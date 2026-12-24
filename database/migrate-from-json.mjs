@@ -2,7 +2,7 @@
  * Safe Migration Script: data/db.json -> Hostinger MySQL / MariaDB
  *
  * Usage:
- *   1. Configure DB_HOST, DB_PORT, DB_NAME, DB_USER, DB_PASSWORD in .env
+ *   1. Configure DATABASE_URL (recommended on Hostinger), OR DB_HOST, DB_PORT, DB_NAME, DB_USER, DB_PASSWORD in .env
  *   2. Run: npm run db:migrate
  *
  * Safety guarantees:
@@ -36,18 +36,149 @@ function toMysqlDateTime(value) {
   return date.toISOString().slice(0, 19).replace('T', ' ');
 }
 
-function validateEnv() {
-  const required = ['DB_HOST', 'DB_NAME', 'DB_USER', 'DB_PASSWORD'];
-  const missing = required.filter((key) => !process.env[key]);
-  if (missing.length > 0) {
-    console.error(`Missing required database environment variables: ${missing.join(', ')}`);
-    console.error('Copy .env.example to .env and fill in your Hostinger MySQL credentials.');
-    process.exit(1);
+const ALLOWED_PROTOCOLS = new Set(['mysql:', 'mariadb:']);
+const CONTROL_CHAR_REGEX = /[\u0000-\u001F\u007F]/;
+
+function safeDecode(value, fieldName) {
+  try {
+    const decoded = decodeURIComponent(value);
+    if (CONTROL_CHAR_REGEX.test(decoded)) {
+      throw new Error(`DATABASE_URL contains invalid control characters in ${fieldName}.`);
+    }
+    return decoded;
+  } catch (err) {
+    if (err instanceof URIError) {
+      throw new Error(
+        `DATABASE_URL contains invalid URL encoding in ${fieldName}. URL-encode special characters (@ as %40, # as %23, / as %2F).`
+      );
+    }
+    throw err;
   }
 }
 
+function parsePort(raw, sourceLabel) {
+  if (!raw) return 3306;
+  if (!/^\d+$/.test(raw)) {
+    throw new Error(`${sourceLabel} port must be a valid integer between 1 and 65535.`);
+  }
+  const port = parseInt(raw, 10);
+  if (port < 1 || port > 65535) {
+    throw new Error(`${sourceLabel} port must be between 1 and 65535.`);
+  }
+  return port;
+}
+
+function resolveSsl(searchParams) {
+  if (process.env.DB_SSL?.trim().toLowerCase() === 'true') {
+    return { rejectUnauthorized: true };
+  }
+  if (searchParams) {
+    const sslRaw = (
+      searchParams.get('ssl') ||
+      searchParams.get('ssl-mode') ||
+      searchParams.get('sslmode') ||
+      ''
+    )
+      .trim()
+      .toLowerCase();
+    if (
+      sslRaw === 'true' ||
+      sslRaw === '1' ||
+      sslRaw === 'required' ||
+      sslRaw === 'require' ||
+      sslRaw === 'verify_ca' ||
+      sslRaw === 'verify-ca' ||
+      sslRaw === 'verify_identity' ||
+      sslRaw === 'verify-full'
+    ) {
+      return { rejectUnauthorized: true };
+    }
+  }
+  return undefined;
+}
+
+function resolvePoolOptions() {
+  const rawUrl = process.env.DATABASE_URL?.trim();
+  if (rawUrl) {
+    if (CONTROL_CHAR_REGEX.test(rawUrl)) {
+      throw new Error('DATABASE_URL contains invalid control characters.');
+    }
+    let parsed;
+    try {
+      parsed = new URL(rawUrl);
+    } catch {
+      throw new Error(
+        'Invalid DATABASE_URL format. Expected mysql://user:password@host:3306/database (URL-encode special characters in the password).'
+      );
+    }
+    if (!ALLOWED_PROTOCOLS.has(parsed.protocol.toLowerCase())) {
+      throw new Error(
+        `Unsupported DATABASE_URL protocol "${parsed.protocol}". Expected mysql:// or mariadb://.`
+      );
+    }
+    const host = parsed.hostname.replace(/^\[|\]$/g, '').trim();
+    if (!host) throw new Error('DATABASE_URL is missing a valid database hostname.');
+    const rawDb = parsed.pathname.replace(/^\/+/, '');
+    if (!rawDb || rawDb.includes('/')) {
+      throw new Error('DATABASE_URL must specify a single valid database name.');
+    }
+    const database = safeDecode(rawDb, 'database name').trim();
+    const user = safeDecode(parsed.username, 'username');
+    if (!database || !user) {
+      throw new Error('DATABASE_URL is missing the database name or username.');
+    }
+    const password = safeDecode(parsed.password, 'password');
+
+    return {
+      source: 'DATABASE_URL',
+      options: {
+        host,
+        port: parsePort(parsed.port || undefined, 'DATABASE_URL'),
+        database,
+        user,
+        password,
+        waitForConnections: true,
+        connectionLimit: 4,
+        connectTimeout: 10000,
+        multipleStatements: false,
+        charset: 'utf8mb4',
+        supportBigNumbers: true,
+        ssl: resolveSsl(parsed.searchParams)
+      }
+    };
+  }
+
+  const required = ['DB_HOST', 'DB_NAME', 'DB_USER'];
+  const missing = required.filter((key) => !process.env[key]?.trim());
+  if (missing.length > 0) {
+    console.error(
+      `Missing database configuration. Provide DATABASE_URL, or set all of: ${missing.join(', ')} (plus DB_PASSWORD).`
+    );
+    console.error('Copy .env.example to .env and fill in your Hostinger MySQL credentials.');
+    process.exit(1);
+  }
+
+  return {
+    source: 'DB_VARS',
+    options: {
+      host: process.env.DB_HOST.trim(),
+      port: parsePort(process.env.DB_PORT?.trim(), 'DB_PORT'),
+      database: process.env.DB_NAME.trim(),
+      user: process.env.DB_USER.trim(),
+      password: process.env.DB_PASSWORD ?? '',
+      waitForConnections: true,
+      connectionLimit: 4,
+      connectTimeout: 10000,
+      multipleStatements: false,
+      charset: 'utf8mb4',
+      supportBigNumbers: true,
+      ssl: resolveSsl(null)
+    }
+  };
+}
+
 async function runMigration() {
-  validateEnv();
+  const { source, options } = resolvePoolOptions();
 
   if (!fs.existsSync(SOURCE_DB_FILE)) {
     console.error(`Source file not found: ${SOURCE_DB_FILE}`);
@@ -55,30 +186,32 @@ async function runMigration() {
   }
 
   const rawData = fs.readFileSync(SOURCE_DB_FILE, 'utf-8');
-  const source = JSON.parse(rawData);
+  const sourceData = JSON.parse(rawData);
 
-  const pool = mysql.createPool({
-    host: process.env.DB_HOST,
-    port: parseInt(process.env.DB_PORT || '3306', 10),
-    database: process.env.DB_NAME,
-    user: process.env.DB_USER,
-    password: process.env.DB_PASSWORD,
-    waitForConnections: true,
-    connectionLimit: 4,
-    multipleStatements: false,
-    charset: 'utf8mb4',
-    ssl: process.env.DB_SSL === 'true' ? { rejectUnauthorized: true } : undefined
-  });
+  const pool = mysql.createPool(options);
 
-  const conn = await pool.getConnection();
+  let conn;
+  try {
+    conn = await pool.getConnection();
+    console.log(`Connected to MySQL/MariaDB (source: ${source}). Applying schema...`);
+  } catch (err) {
+    await pool.end().catch(() => undefined);
+    const code = err?.code || '';
+    console.error(
+      code
+        ? `Could not connect to MySQL/MariaDB (${code}). Check DATABASE_URL or DB_* credentials.`
+        : 'Could not connect to MySQL/MariaDB. Check DATABASE_URL or DB_* credentials.'
+    );
+    process.exit(1);
+  }
 
   try {
-    console.log('Connected to MySQL/MariaDB. Applying schema...');
     const schemaSql = fs.readFileSync(SCHEMA_FILE, 'utf-8');
     const statements = schemaSql
-      .split(/;\s*\n/)
+      .replace(/^\s*--.*$/gm, '')
+      .split(';')
       .map((s) => s.trim())
-      .filter((s) => s.length > 0 && !s.startsWith('--'));
+      .filter((s) => s.length > 0);
 
     for (const stmt of statements) {
       await conn.query(stmt);
@@ -88,7 +221,7 @@ async function runMigration() {
     await conn.beginTransaction();
 
     // 1. Admin Users (preserve existing migrated hashes or use env override if explicitly requested)
-    const users = Array.isArray(source.users) ? source.users : [];
+    const users = Array.isArray(sourceData.users) ? sourceData.users : [];
     for (const u of users) {
       await conn.execute(
         `INSERT INTO admin_users (id, email, password_hash, name, role, created_at)
@@ -119,8 +252,8 @@ async function runMigration() {
     }
 
     // 2. Site Settings
-    if (source.settings) {
-      const s = source.settings;
+    if (sourceData.settings) {
+      const s = sourceData.settings;
       await conn.execute(
         `INSERT INTO site_settings (
            id, name, title, role_label, hero_headline, hero_subtitle,
@@ -176,7 +309,7 @@ async function runMigration() {
           s.architectureVizEnabled ? 1 : 0,
           s.aiVizEnabled ? 1 : 0,
           s.particleDensity || 'medium',
-          process.env.APP_URL || s.siteUrl || '',
+          process.env.APP_URL || process.env.SITE_URL || s.siteUrl || '',
           s.googleSearchConsole || '',
           s.defaultOgImage || ''
         ]
@@ -184,8 +317,8 @@ async function runMigration() {
     }
 
     // 3. About Content
-    if (source.about) {
-      const a = source.about;
+    if (sourceData.about) {
+      const a = sourceData.about;
       await conn.execute(
         `INSERT INTO about_content (id, intro, bio, highlights_json, resume_url)
          VALUES (1, ?, ?, ?, ?)
@@ -199,7 +332,7 @@ async function runMigration() {
     }
 
     // 4. Services
-    const services = Array.isArray(source.services) ? source.services : [];
+    const services = Array.isArray(sourceData.services) ? sourceData.services : [];
     for (const srv of services) {
       await conn.execute(
         `INSERT INTO services (id, title, slug, description, icon, technologies_json, display_order, published)
@@ -226,7 +359,7 @@ async function runMigration() {
     }
 
     // 5. Skills
-    const skills = Array.isArray(source.skills) ? source.skills : [];
+    const skills = Array.isArray(sourceData.skills) ? sourceData.skills : [];
     for (const sk of skills) {
       await conn.execute(
         `INSERT INTO skills (id, name, category, level, display_order)
@@ -241,7 +374,7 @@ async function runMigration() {
     }
 
     // 6. Tools
-    const tools = Array.isArray(source.tools) ? source.tools : [];
+    const tools = Array.isArray(sourceData.tools) ? sourceData.tools : [];
     for (const t of tools) {
       await conn.execute(
         `INSERT INTO tools (id, name, role, icon, display_order)
@@ -256,7 +389,7 @@ async function runMigration() {
     }
 
     // 7. Projects
-    const projects = Array.isArray(source.projects) ? source.projects : [];
+    const projects = Array.isArray(sourceData.projects) ? sourceData.projects : [];
     for (const p of projects) {
       await conn.execute(
         `INSERT INTO projects (
@@ -312,7 +445,7 @@ async function runMigration() {
     }
 
     // 8. Testimonials
-    const testimonials = Array.isArray(source.testimonials) ? source.testimonials : [];
+    const testimonials = Array.isArray(sourceData.testimonials) ? sourceData.testimonials : [];
     for (const tm of testimonials) {
       await conn.execute(
         `INSERT INTO testimonials (
@@ -344,7 +477,7 @@ async function runMigration() {
     }
 
     // 9. Inquiries
-    const inquiries = Array.isArray(source.inquiries) ? source.inquiries : [];
+    const inquiries = Array.isArray(sourceData.inquiries) ? sourceData.inquiries : [];
     for (const inq of inquiries) {
       await conn.execute(
         `INSERT INTO inquiries (
@@ -389,7 +522,7 @@ async function runMigration() {
     console.log('\nOriginal data/db.json was NOT modified.');
   } catch (err) {
     await conn.rollback();
-    console.error('Migration failed and was rolled back:', err);
+    console.error('Migration failed and was rolled back:', err?.message || 'Unexpected error');
     process.exitCode = 1;
   } finally {
     conn.release();
@@ -397,4 +530,7 @@ async function runMigration() {
   }
 }
 
-runMigration();
+runMigration().catch((err) => {
+  console.error('Migration aborted:', err?.message || 'Invalid configuration');
+  process.exit(1);
+});

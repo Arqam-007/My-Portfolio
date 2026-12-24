@@ -83,6 +83,7 @@ function isAllowedOriginForCsrf(req: Request): boolean {
 
     const configuredOrigins = [
       process.env.APP_URL,
+      process.env.SITE_URL,
       ...(process.env.ALLOWED_ORIGINS || '').split(',')
     ]
       .map((s) => (s || '').trim())

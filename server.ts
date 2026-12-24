@@ -4,7 +4,7 @@ import path from 'path';
 import fs from 'fs';
 import { fileURLToPath } from 'url';
 import dotenv from 'dotenv';
-import { initDatabase, db } from './server/db.ts';
+import { initDatabase, closeDatabase, db } from './server/db.ts';
 import apiRouter from './server/routes/api.ts';
 
 dotenv.config();
@@ -245,7 +245,10 @@ async function startServer() {
 
   const shutdown = (signal: string) => {
     console.log(`[server] Received ${signal}. Shutting down gracefully...`);
-    server.close(() => process.exit(0));
+    server.close(async () => {
+      await closeDatabase();
+      process.exit(0);
+    });
     setTimeout(() => process.exit(1), 5000).unref();
   };
   process.on('SIGTERM', () => shutdown('SIGTERM'));

@@ -1,10 +1,18 @@
 import fs from 'fs';
 import path from 'path';
+import { fileURLToPath } from 'url';
 import bcrypt from 'bcryptjs';
 import mysql, { Pool, RowDataPacket } from 'mysql2/promise';
 import { initialSeedData } from './seedData.ts';
+import { resolveMysqlConfig, formatSafeMysqlError } from './mysqlConfig.ts';
 
-const DATA_DIR = path.resolve(process.cwd(), 'data');
+const __filename = fileURLToPath(import.meta.url);
+const __dirname = path.dirname(__filename);
+const ROOT_DIR = fs.existsSync(path.resolve(__dirname, 'package.json'))
+  ? __dirname
+  : path.resolve(__dirname, '..');
+
+const DATA_DIR = path.resolve(ROOT_DIR, 'data');
 const DB_FILE = path.join(DATA_DIR, 'db.json');
 
 export type StorageMode = 'mysql' | 'local';
@@ -203,8 +211,10 @@ function toIsoString(value: unknown): string {
   return Number.isNaN(date.getTime()) ? new Date().toISOString() : date.toISOString();
 }
 
-function isMysqlConfigured(): boolean {
-  return Boolean(process.env.DB_HOST && process.env.DB_NAME && process.env.DB_USER);
+function hasPartialDbVars(): boolean {
+  const vars = [process.env.DB_HOST, process.env.DB_NAME, process.env.DB_USER];
+  const present = vars.filter((v) => Boolean(v && v.trim())).length;
+  return present > 0 && present < vars.length;
 }
 
 /* ==========================================================================
@@ -429,15 +439,16 @@ function mapAboutRow(row: RowDataPacket): AboutData {
    ========================================================================== */
 
 async function ensureMysqlSchema(pool: Pool) {
-  const schemaPath = path.resolve(process.cwd(), 'database', 'schema.sql');
+  const schemaPath = path.resolve(ROOT_DIR, 'database', 'schema.sql');
   if (!fs.existsSync(schemaPath)) {
     throw new Error('database/schema.sql is missing');
   }
   const sql = fs.readFileSync(schemaPath, 'utf-8');
   const statements = sql
-    .split(/;\s*\n/)
+    .replace(/^\s*--.*$/gm, '')
+    .split(';')
     .map((s) => s.trim())
-    .filter((s) => s.length > 0 && !s.startsWith('--'));
+    .filter((s) => s.length > 0);
 
   for (const stmt of statements) {
     await pool.query(stmt);
@@ -497,7 +508,7 @@ async function seedDefaultsIfMysqlEmpty(pool: Pool) {
         s.architectureVizEnabled ? 1 : 0,
         s.aiVizEnabled ? 1 : 0,
         s.particleDensity || 'medium',
-        process.env.APP_URL || '',
+        process.env.APP_URL || process.env.SITE_URL || s.siteUrl || '',
         '',
         ''
       ]
@@ -516,35 +527,63 @@ async function seedDefaultsIfMysqlEmpty(pool: Pool) {
 }
 
 export async function initDatabase() {
-  if (isMysqlConfigured()) {
-    const pool = mysql.createPool({
-      host: process.env.DB_HOST,
-      port: parseInt(process.env.DB_PORT || '3306', 10),
-      database: process.env.DB_NAME,
-      user: process.env.DB_USER,
-      password: process.env.DB_PASSWORD || '',
-      waitForConnections: true,
-      connectionLimit: parseInt(process.env.DB_POOL_LIMIT || '10', 10),
-      queueLimit: 0,
-      charset: 'utf8mb4',
-      ssl: process.env.DB_SSL === 'true' ? { rejectUnauthorized: true } : undefined
-    });
+  const isProduction = process.env.NODE_ENV === 'production';
+  const allowLocalFallback = !isProduction || process.env.ALLOW_LOCAL_DB_IN_PROD === 'true';
 
-    // Verify connectivity explicitly
-    await pool.query('SELECT 1');
-    await ensureMysqlSchema(pool);
-    await seedDefaultsIfMysqlEmpty(pool);
-    await seedAdminFromEnvIfEmpty(pool);
+  let resolved = null;
+  try {
+    resolved = resolveMysqlConfig(process.env, 10);
+  } catch (err) {
+    if (!allowLocalFallback) {
+      throw err;
+    }
+    console.warn(
+      `[db] WARNING: ${(err as Error)?.message || 'Invalid MySQL configuration.'} Falling back to local store (data/db.json) in development mode.`
+    );
+  }
+
+  if (resolved) {
+    const poolOptions = isProduction
+      ? resolved.poolOptions
+      : { ...resolved.poolOptions, connectTimeout: Math.min(resolved.poolOptions.connectTimeout ?? 10000, 5000) };
+    const pool = mysql.createPool(poolOptions);
+
+    try {
+      // Verify connectivity explicitly against Hostinger MySQL / MariaDB
+      await pool.query('SELECT 1');
+      await ensureMysqlSchema(pool);
+      await seedDefaultsIfMysqlEmpty(pool);
+      await seedAdminFromEnvIfEmpty(pool);
+    } catch (err) {
+      await pool.end().catch(() => undefined);
+      const safeMsg = formatSafeMysqlError(err);
+      if (!allowLocalFallback) {
+        throw new Error(safeMsg);
+      }
+      console.warn(
+        `[db] WARNING: ${safeMsg} Falling back to local store (data/db.json) so development preview can run.`
+      );
+      storageMode = 'local';
+      dbMemoryState = loadLocalDb();
+      return;
+    }
 
     mysqlPool = pool;
     storageMode = 'mysql';
-    console.log('[db] Connected to Hostinger MySQL/MariaDB database.');
+    console.log(`[db] Connected to Hostinger MySQL/MariaDB database (source: ${resolved.source}).`);
     return;
   }
 
-  if (process.env.NODE_ENV === 'production' && process.env.ALLOW_LOCAL_DB_IN_PROD !== 'true') {
+  if (hasPartialDbVars()) {
+    const msg =
+      'Incomplete MySQL environment variables detected. Provide DATABASE_URL, or set all of DB_HOST, DB_NAME, and DB_USER.';
+    if (!allowLocalFallback) {
+      throw new Error(msg);
+    }
+    console.warn(`[db] WARNING: ${msg} Falling back to local store (data/db.json) in development mode.`);
+  } else if (isProduction && process.env.ALLOW_LOCAL_DB_IN_PROD !== 'true') {
     console.warn(
-      '[db] WARNING: DB_HOST/DB_NAME/DB_USER are not configured. Running on local file storage (data/db.json). Configure Hostinger MySQL variables for production persistence.'
+      '[db] WARNING: DATABASE_URL and DB_HOST/DB_NAME/DB_USER are not configured. Running on local file storage (data/db.json). Configure Hostinger MySQL variables for production persistence.'
     );
   } else {
     console.log('[db] Operating on local persistent JSON store (data/db.json).');
@@ -552,6 +591,14 @@ export async function initDatabase() {
 
   storageMode = 'local';
   dbMemoryState = loadLocalDb();
+}
+
+export async function closeDatabase(): Promise<void> {
+  if (mysqlPool) {
+    const poolToClose = mysqlPool;
+    mysqlPool = null;
+    await poolToClose.end().catch(() => undefined);
+  }
 }
 
 export async function checkDatabaseHealth(): Promise<{ ok: boolean; storageMode: StorageMode }> {

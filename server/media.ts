@@ -1,6 +1,13 @@
 import crypto from 'crypto';
 import fs from 'fs';
 import path from 'path';
+import { fileURLToPath } from 'url';
+
+const __filename = fileURLToPath(import.meta.url);
+const __dirname = path.dirname(__filename);
+const ROOT_DIR = fs.existsSync(path.resolve(__dirname, 'package.json'))
+  ? __dirname
+  : path.resolve(__dirname, '..');
 
 const ALLOWED_IMAGE_MIMES: Record<string, string> = {
   png: 'png',
@@ -133,7 +140,7 @@ export async function processImageUpload(options: MediaUploadOptions): Promise<s
     .slice(0, 32) || 'image';
   const filename = `${safeBase}-${Date.now()}.${extension}`;
 
-  const rootDir = process.cwd();
+  const rootDir = ROOT_DIR;
   const relativeSubdir = folder === 'projects' ? path.join('assets', 'projects') : 'assets';
   const publicDir = path.resolve(rootDir, 'public', relativeSubdir);
   const distDir = path.resolve(rootDir, 'dist', relativeSubdir);
