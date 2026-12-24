@@ -212,11 +212,11 @@ router.post('/projects', requireAuth, (req: AuthenticatedRequest, res: Response)
   const newProject = db.createProject({
     title,
     slug: generatedSlug,
-    category: category || 'Web',
-    clientType: clientType || 'Client Project',
+    category: category || 'QA Practice',
+    clientType: clientType || 'QA Practice Project',
     description,
     technologies: Array.isArray(technologies) ? technologies : (typeof technologies === 'string' ? technologies.split(',').map(s => s.trim()) : []),
-    mainImage: mainImage || 'https://images.unsplash.com/photo-1551288049-bebda4e38f71?auto=format&fit=crop&w=1200&q=80',
+    mainImage: mainImage || '/assets/qa-exploratory-testing.jpg',
     gallery: Array.isArray(gallery) ? gallery : [],
     features: Array.isArray(features) ? features : (typeof features === 'string' ? features.split('\n').filter(Boolean) : []),
     challenge: challenge || '',
@@ -379,6 +379,54 @@ router.delete('/skills/:id', requireAuth, (req: AuthenticatedRequest, res: Respo
 });
 
 /* ==========================================================================
+   TOOLS
+   ========================================================================== */
+
+router.get('/tools', (_req: Request, res: Response) => {
+  const tools = db.getTools();
+  res.json({ tools });
+});
+
+router.post('/tools', requireAuth, (req: AuthenticatedRequest, res: Response) => {
+  const { name, role, icon, displayOrder } = req.body || {};
+  if (!name || !String(name).trim()) {
+    res.status(400).json({ error: 'Tool name is required' });
+    return;
+  }
+
+  const newTool = db.createTool({
+    name: String(name).trim(),
+    role: role ? String(role).trim() : '',
+    icon: icon ? String(icon).trim() : 'Wrench',
+    displayOrder: typeof displayOrder === 'number' ? displayOrder : 99
+  });
+
+  res.status(201).json({ message: 'Tool created successfully', tool: newTool });
+});
+
+router.put('/tools/:id', requireAuth, (req: AuthenticatedRequest, res: Response) => {
+  const { id } = req.params;
+  const updated = db.updateTool(id, req.body || {});
+  if (!updated) {
+    res.status(404).json({ error: 'Tool not found' });
+    return;
+  }
+
+  res.json({ message: 'Tool updated successfully', tool: updated });
+});
+
+router.delete('/tools/:id', requireAuth, (req: AuthenticatedRequest, res: Response) => {
+  const { id } = req.params;
+  const deleted = db.deleteTool(id);
+  if (!deleted) {
+    res.status(404).json({ error: 'Tool not found' });
+    return;
+  }
+
+  res.json({ message: 'Tool deleted successfully' });
+});
+
+/* ==========================================================================
    TESTIMONIALS
    ========================================================================== */
 
@@ -401,9 +449,9 @@ router.post('/testimonials', requireAuth, (req: AuthenticatedRequest, res: Respo
     position: position || 'Client',
     company: company || '',
     testimonial,
-    avatar: avatar || 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?auto=format&fit=crop&w=200&q=80',
+    avatar: avatar || '',
     rating: typeof rating === 'number' ? rating : 5,
-    platform: platform || 'Fiverr Client',
+    platform: platform || 'Direct Reference',
     published: published !== undefined ? !!published : true,
     displayOrder: typeof displayOrder === 'number' ? displayOrder : 99
   });
@@ -484,8 +532,8 @@ router.post('/upload/portrait', requireAuth, (req: AuthenticatedRequest, res: Re
       }
 
       // Save main official portrait file
-      const portraitPathPng = path.join(publicAssetsDir, 'arqam-butt-portrait.png');
-      const portraitPathJpg = path.join(publicAssetsDir, 'arqam-butt-portrait.jpg');
+      const portraitPathPng = path.join(publicAssetsDir, 'profile-portrait.png');
+      const portraitPathJpg = path.join(publicAssetsDir, 'profile-portrait.jpg');
       fs.writeFileSync(portraitPathPng, buffer);
       fs.writeFileSync(portraitPathJpg, buffer);
 
@@ -497,8 +545,8 @@ router.post('/upload/portrait', requireAuth, (req: AuthenticatedRequest, res: Re
       // Mirror to dist/assets if built
       const distAssetsDir = path.resolve(__dirname, '../../dist/assets');
       if (fs.existsSync(distAssetsDir)) {
-        fs.writeFileSync(path.join(distAssetsDir, 'arqam-butt-portrait.png'), buffer);
-        fs.writeFileSync(path.join(distAssetsDir, 'arqam-butt-portrait.jpg'), buffer);
+        fs.writeFileSync(path.join(distAssetsDir, 'profile-portrait.png'), buffer);
+        fs.writeFileSync(path.join(distAssetsDir, 'profile-portrait.jpg'), buffer);
         fs.writeFileSync(path.join(distAssetsDir, customFilename), buffer);
       }
 
@@ -598,14 +646,14 @@ router.post('/contact', simpleRateLimit(5, 60000), (req: Request, res: Response)
     name: name.trim(),
     email: email.trim().toLowerCase(),
     company: company ? company.trim() : '',
-    projectType: projectType || 'Web Development',
-    budget: budget || '$5,000 - $10,000',
+    projectType: projectType || 'Functional Testing',
+    budget: budget || 'Discussion / Opportunity',
     timeline: timeline ? timeline.trim() : '',
     message: message.trim()
   });
 
   res.status(201).json({
-    message: 'Thank you for reaching out! Your inquiry has been received. Arqam will respond within 24 hours.',
+    message: 'Thank you for reaching out! Your message has been received and Muhammad Umar will get back to you soon.',
     inquiryId: inquiry.id
   });
 });
@@ -659,7 +707,9 @@ router.get('/dashboard/stats', requireAuth, (_req: AuthenticatedRequest, res: Re
       totalProjects: state.projects.length,
       publishedProjects: state.projects.filter(p => p.published).length,
       totalServices: state.services.length,
+      publishedServices: state.services.filter(s => s.published).length,
       totalSkills: state.skills.length,
+      totalTools: Array.isArray(state.tools) ? state.tools.length : 0,
       totalTestimonials: state.testimonials.length,
       totalInquiries: inquiries.length,
       newInquiries,

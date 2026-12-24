@@ -2,7 +2,6 @@ import React, { useState } from 'react';
 import {
   ExternalLink,
   Github,
-  ArrowUpRight,
   Search,
   Eye
 } from 'lucide-react';
@@ -27,11 +26,11 @@ export const Projects: React.FC<ProjectsProps> = ({ projects = [] }) => {
 
   const categories = [
     'All',
-    ...Array.from(new Set(safeProjects.map((p) => p.category || 'Web')))
+    ...Array.from(new Set(safeProjects.map((p) => p.category || 'QA Practice')))
   ];
 
   const filteredProjects = safeProjects.filter((p) => {
-    const category = p.category || 'Web';
+    const category = p.category || 'QA Practice';
     const title = p.title || '';
     const description = p.description || '';
     const technologies = Array.isArray(p.technologies) ? p.technologies : [];
@@ -58,7 +57,10 @@ export const Projects: React.FC<ProjectsProps> = ({ projects = [] }) => {
   };
 
   return (
-    <section id="projects" className="py-24 relative border-t border-[var(--border-line)] bg-[var(--bg-main)]">
+    <section
+      id="projects"
+      className="py-24 relative border-t border-[var(--border-line)] bg-[var(--bg-secondary)]"
+    >
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
         {/* Section Header */}
         <div className="flex flex-col md:flex-row md:items-end justify-between mb-16 gap-6">
@@ -67,11 +69,11 @@ export const Projects: React.FC<ProjectsProps> = ({ projects = [] }) => {
               <span>Projects</span>
             </div>
             <h2 className="text-3xl sm:text-4xl lg:text-5xl font-extrabold font-display text-[var(--text-primary)] tracking-tight text-balance">
-              Featured Projects & Systems
+              QA Practice Projects
             </h2>
           </div>
           <p className="text-sm sm:text-base text-[var(--text-secondary)] max-w-md font-normal leading-relaxed">
-            Real software systems engineered for funded startups, commercial platforms, and international clients worldwide.
+            Hands-on QA practice projects demonstrating test case design, validation checks, exploratory testing, and structured bug documentation—not commercial client engagements.
           </p>
         </div>
 
@@ -99,7 +101,7 @@ export const Projects: React.FC<ProjectsProps> = ({ projects = [] }) => {
             <Search className="w-3.5 h-3.5 text-[var(--text-muted)] absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
             <input
               type="text"
-              placeholder="Search by tech or title..."
+              placeholder="Search by tool or title..."
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
               className="w-full bg-[var(--bg-surface)] border border-[var(--border-line)] rounded-lg pl-8 pr-3 py-1.5 text-xs font-mono text-[var(--text-primary)] placeholder-[var(--text-muted)] focus:outline-none focus:border-[var(--accent-primary)] transition-colors"
@@ -111,7 +113,7 @@ export const Projects: React.FC<ProjectsProps> = ({ projects = [] }) => {
         {filteredProjects.length === 0 ? (
           <div className="p-12 text-center border border-[var(--border-subtle)] rounded-2xl bg-[var(--bg-surface)]">
             <p className="text-sm text-[var(--text-secondary)]">
-              No projects found matching the selected criteria.
+              No practice projects found matching the selected criteria.
             </p>
             <button
               onClick={() => {
@@ -128,6 +130,7 @@ export const Projects: React.FC<ProjectsProps> = ({ projects = [] }) => {
             {filteredProjects.map((project, idx) => {
               const isEven = idx % 2 === 0;
               const techs = Array.isArray(project.technologies) ? project.technologies : [];
+              const features = Array.isArray(project.features) ? project.features : [];
               const device = project.deviceType || (project.category === 'Mobile' ? 'mobile' : 'laptop');
 
               return (
@@ -138,7 +141,7 @@ export const Projects: React.FC<ProjectsProps> = ({ projects = [] }) => {
                   <div className="grid grid-cols-1 lg:grid-cols-12 items-center">
                     {/* Device Showcase Column */}
                     <div
-                      className={`lg:col-span-7 p-6 sm:p-10 flex items-center justify-center bg-[var(--bg-secondary)] border-b lg:border-b-0 ${
+                      className={`lg:col-span-7 p-6 sm:p-10 flex items-center justify-center bg-[var(--bg-main)] border-b lg:border-b-0 ${
                         isEven
                           ? 'lg:border-r border-[var(--border-subtle)]'
                           : 'lg:order-2 lg:border-l border-[var(--border-subtle)]'
@@ -160,10 +163,10 @@ export const Projects: React.FC<ProjectsProps> = ({ projects = [] }) => {
                     >
                       <div className="space-y-4">
                         {/* Unboxed Metadata Header */}
-                        <div className="flex items-center gap-2 text-xs font-mono text-[var(--accent-primary)]">
-                          <span className="font-semibold">{project.category}</span>
+                        <div className="flex flex-wrap items-center gap-2 text-xs font-mono text-[var(--accent-primary)]">
+                          <span className="font-semibold">{project.clientType || 'QA Practice Project'}</span>
                           <span className="text-[var(--text-muted)]" aria-hidden="true">·</span>
-                          <span className="text-[var(--text-secondary)]">{project.clientType || 'Commercial Platform'}</span>
+                          <span className="text-[var(--text-secondary)]">{project.category}</span>
                         </div>
 
                         {/* Title */}
@@ -176,25 +179,34 @@ export const Projects: React.FC<ProjectsProps> = ({ projects = [] }) => {
                           {project.description}
                         </p>
 
-                        {/* Key Results / Metrics */}
-                        {project.results && (
+                        {/* Testing Scope Highlights */}
+                        {features.length > 0 && (
                           <div className="p-3.5 rounded-xl bg-[var(--bg-main)] border border-[var(--border-subtle)] text-xs text-[var(--text-primary)] leading-relaxed">
-                            <span className="font-mono text-[var(--accent-primary)] font-semibold block mb-1">
-                              Outcome & Performance:
+                            <span className="font-mono text-[var(--accent-primary)] font-semibold block mb-1.5">
+                              Testing Scope:
                             </span>
-                            {project.results}
+                            <ul className="space-y-1 text-[var(--text-secondary)]">
+                              {features.slice(0, 3).map((item, i) => (
+                                <li key={i} className="flex items-start gap-2">
+                                  <span className="mt-1.5 w-1 h-1 rounded-full bg-[var(--accent-primary)] shrink-0" />
+                                  <span>{item}</span>
+                                </li>
+                              ))}
+                            </ul>
                           </div>
                         )}
 
-                        {/* Tech Stack */}
-                        <div className="pt-2">
-                          <div className="text-[11px] font-mono text-[var(--text-muted)] uppercase tracking-wider mb-1.5">
-                            Core Technologies
+                        {/* Tools Used */}
+                        {techs.length > 0 && (
+                          <div className="pt-1">
+                            <div className="text-[11px] font-mono text-[var(--text-muted)] uppercase tracking-wider mb-1.5">
+                              Tools Used
+                            </div>
+                            <div className="text-xs font-mono text-[var(--text-secondary)] leading-relaxed">
+                              {techs.join(' · ')}
+                            </div>
                           </div>
-                          <div className="text-xs font-mono text-[var(--text-secondary)] leading-relaxed">
-                            {techs.join(' · ')}
-                          </div>
-                        </div>
+                        )}
                       </div>
 
                       {/* Action Links */}
@@ -204,7 +216,7 @@ export const Projects: React.FC<ProjectsProps> = ({ projects = [] }) => {
                           className="btn-lime inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg text-xs font-mono font-semibold cursor-pointer"
                         >
                           <Eye className="w-3.5 h-3.5" />
-                          <span>View Full Case Study</span>
+                          <span>View Testing Details</span>
                         </button>
 
                         {project.demoUrl && (
@@ -214,7 +226,7 @@ export const Projects: React.FC<ProjectsProps> = ({ projects = [] }) => {
                             rel="noopener noreferrer"
                             className="inline-flex items-center gap-1 text-xs font-mono font-medium text-[var(--text-secondary)] hover:text-[var(--accent-primary)] transition-colors"
                           >
-                            <span>Live Demo</span>
+                            <span>View Reference</span>
                             <ExternalLink className="w-3 h-3" />
                           </a>
                         )}
@@ -227,7 +239,7 @@ export const Projects: React.FC<ProjectsProps> = ({ projects = [] }) => {
                             className="inline-flex items-center gap-1 text-xs font-mono font-medium text-[var(--text-secondary)] hover:text-[var(--accent-primary)] transition-colors"
                           >
                             <Github className="w-3 h-3" />
-                            <span>Code</span>
+                            <span>Notes</span>
                           </a>
                         )}
                       </div>
@@ -240,7 +252,7 @@ export const Projects: React.FC<ProjectsProps> = ({ projects = [] }) => {
         )}
       </div>
 
-      {/* Case Study Modal */}
+      {/* Testing Details Modal */}
       {activeModalProject && (
         <CaseStudyModal
           project={activeModalProject}

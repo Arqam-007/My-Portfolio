@@ -36,8 +36,9 @@ export const ProjectDevice: React.FC<ProjectDeviceProps> = ({
     setRotate({ x: 0, y: 0 });
   };
 
-  const fallbackImage = 'https://images.unsplash.com/photo-1551288049-bebda4e38f71?auto=format&fit=crop&w=1200&q=80';
-  const displayImage = image || fallbackImage;
+  const [imgError, setImgError] = useState(false);
+  const fallbackImage = '/assets/qa-exploratory-testing.jpg';
+  const displayImage = !imgError && image ? image : fallbackImage;
 
   // 1. MOBILE SMARTPHONE MOCKUP (Realistic iPhone Pro chassis)
   if (type === 'mobile') {
@@ -64,13 +65,20 @@ export const ProjectDevice: React.FC<ProjectDeviceProps> = ({
             </div>
 
             {/* Screen Content */}
-            <img
-              src={displayImage}
-              alt={title}
-              referrerPolicy="no-referrer"
-              className="w-full h-full object-cover object-top transition-transform duration-500 hover:scale-105"
-              loading="lazy"
-            />
+            {imgError ? (
+              <div className="w-full h-full bg-[#E9E5DA] flex items-center justify-center p-6 text-center text-xs font-mono text-[#14150F]/70">
+                {title}
+              </div>
+            ) : (
+              <img
+                src={displayImage}
+                alt={title}
+                referrerPolicy="no-referrer"
+                onError={() => setImgError(true)}
+                className="w-full h-full object-cover object-top transition-transform duration-500 hover:scale-105"
+                loading="lazy"
+              />
+            )}
 
             {/* Subtle Screen Reflection */}
             <div className="absolute inset-0 bg-gradient-to-tr from-transparent via-white/[0.04] to-transparent pointer-events-none" />
@@ -109,13 +117,20 @@ export const ProjectDevice: React.FC<ProjectDeviceProps> = ({
             </div>
 
             {/* Screen Content */}
-            <img
-              src={displayImage}
-              alt={title}
-              referrerPolicy="no-referrer"
-              className="w-full h-full object-cover object-top transition-transform duration-500 hover:scale-[1.03]"
-              loading="lazy"
-            />
+            {imgError ? (
+              <div className="w-full h-full bg-[#E9E5DA] flex items-center justify-center p-6 text-center text-xs font-mono text-[#14150F]/70">
+                {title}
+              </div>
+            ) : (
+              <img
+                src={displayImage}
+                alt={title}
+                referrerPolicy="no-referrer"
+                onError={() => setImgError(true)}
+                className="w-full h-full object-cover object-center transition-transform duration-500 hover:scale-[1.03]"
+                loading="lazy"
+              />
+            )}
 
             {/* Screen Glass Reflection */}
             <div className="absolute inset-0 bg-gradient-to-tr from-transparent via-white/[0.03] to-transparent pointer-events-none" />

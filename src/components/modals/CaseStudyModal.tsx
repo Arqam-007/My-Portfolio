@@ -5,7 +5,7 @@ import {
   Github,
   CheckCircle2,
   AlertCircle,
-  TrendingUp,
+  ClipboardCheck,
   Sparkles,
   ArrowRight
 } from 'lucide-react';
@@ -38,7 +38,8 @@ export const CaseStudyModal: React.FC<CaseStudyModalProps> = ({
 
   if (!project) return null;
 
-  const currentHeroImage = selectedImage || project.mainImage || 'https://images.unsplash.com/photo-1551288049-bebda4e38f71?auto=format&fit=crop&w=1200&q=80';
+  const currentHeroImage =
+    selectedImage || project.mainImage || '/assets/qa-exploratory-testing.jpg';
   const techs = Array.isArray(project.technologies) ? project.technologies : [];
   const gallery = Array.isArray(project.gallery) ? project.gallery : [];
   const features = Array.isArray(project.features) ? project.features : [];
@@ -57,10 +58,12 @@ export const CaseStudyModal: React.FC<CaseStudyModalProps> = ({
         <div className="flex items-center justify-between px-6 py-4 border-b border-[var(--border-subtle)] bg-[var(--bg-main)] sticky top-0 z-20">
           <div className="flex items-center gap-3">
             <span className="text-xs font-mono font-semibold text-[var(--accent-primary)] uppercase tracking-wider">
-              {project.category || 'Engineering'} Case Study
+              {project.clientType || 'QA Practice Project'}
             </span>
             <span className="text-[var(--text-muted)]">·</span>
-            <span className="text-xs font-mono text-[var(--text-secondary)]">{project.clientType || 'Client Project'}</span>
+            <span className="text-xs font-mono text-[var(--text-secondary)]">
+              {project.category || 'QA Testing'}
+            </span>
           </div>
 
           <button
@@ -93,7 +96,7 @@ export const CaseStudyModal: React.FC<CaseStudyModalProps> = ({
                   rel="noopener noreferrer"
                   className="btn-lime inline-flex items-center gap-1.5 px-4 py-2 rounded-lg text-xs font-semibold"
                 >
-                  <span>Live Demo</span>
+                  <span>View Reference</span>
                   <ExternalLink className="w-3.5 h-3.5" />
                 </a>
               )}
@@ -105,7 +108,7 @@ export const CaseStudyModal: React.FC<CaseStudyModalProps> = ({
                   className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg bg-[var(--bg-ink)] hover:bg-[#23251B] text-[#F3F0E8] text-xs font-semibold transition-colors"
                 >
                   <Github className="w-3.5 h-3.5" />
-                  <span>Code</span>
+                  <span>Notes</span>
                 </a>
               )}
             </div>
@@ -124,7 +127,9 @@ export const CaseStudyModal: React.FC<CaseStudyModalProps> = ({
           {/* Gallery Thumbnails if available */}
           {gallery.length > 1 && (
             <div>
-              <div className="text-xs font-mono text-[var(--text-muted)] mb-2 uppercase tracking-wider">Project Screenshots</div>
+              <div className="text-xs font-mono text-[var(--text-muted)] mb-2 uppercase tracking-wider">
+                Testing Visuals
+              </div>
               <div className="flex items-center gap-3 overflow-x-auto pb-2">
                 {gallery.map((imgUrl, i) => (
                   <button
@@ -136,53 +141,53 @@ export const CaseStudyModal: React.FC<CaseStudyModalProps> = ({
                         : 'border-[var(--border-line)] opacity-70 hover:opacity-100'
                     }`}
                   >
-                    <img src={imgUrl} alt={`Thumbnail ${i + 1}`} className="w-full h-full object-cover" />
+                    <img src={imgUrl} alt={`Visual ${i + 1}`} className="w-full h-full object-cover" />
                   </button>
                 ))}
               </div>
             </div>
           )}
 
-          {/* Technologies Stack */}
+          {/* Tools Used */}
           <div className="p-4 rounded-xl bg-[var(--bg-main)] border border-[var(--border-subtle)]">
-            <div className="text-xs font-mono text-[var(--text-muted)] mb-1 uppercase tracking-wider">Technologies & Tooling</div>
+            <div className="text-xs font-mono text-[var(--text-muted)] mb-1 uppercase tracking-wider">
+              Tools & Focus Areas
+            </div>
             <div className="text-xs font-mono font-medium text-[var(--accent-primary)]">
-              {techs.length > 0 ? techs.join(' · ') : 'Full-Stack Architecture'}
+              {techs.length > 0 ? techs.join(' · ') : 'QA Testing & Documentation'}
             </div>
           </div>
 
-          {/* Problem & Solution Breakdown */}
+          {/* Testing Focus & Approach */}
           <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-            {/* Challenge */}
             <div className="p-5 rounded-xl bg-[var(--bg-main)] border border-[var(--border-subtle)] space-y-2">
               <div className="flex items-center gap-2 text-[#9A5B00] text-xs font-bold font-display uppercase tracking-wider">
                 <AlertCircle className="w-4 h-4" />
-                <span>The Challenge</span>
+                <span>Testing Focus</span>
               </div>
               <p className="text-xs sm:text-sm text-[var(--text-secondary)] leading-relaxed">
                 {project.challenge ||
-                  'Designing a resilient system capable of scaling efficiently while maintaining low latency and frictionless user experience under high concurrency.'}
+                  'Checking core workflows, input validation, and edge cases from a real user perspective.'}
               </p>
             </div>
 
-            {/* Solution */}
             <div className="p-5 rounded-xl bg-[var(--bg-main)] border border-[var(--border-subtle)] space-y-2">
               <div className="flex items-center gap-2 text-[var(--accent-primary)] text-xs font-bold font-display uppercase tracking-wider">
                 <Sparkles className="w-4 h-4" />
-                <span>Engineering Solution</span>
+                <span>Testing Approach</span>
               </div>
               <p className="text-xs sm:text-sm text-[var(--text-secondary)] leading-relaxed">
                 {project.solution ||
-                  'Architected an end-to-end modular solution with optimized database queries, asynchronous job processing, and intuitive UI interactions.'}
+                  'Prepared structured positive, negative, and boundary test scenarios and logged clear reproduction notes.'}
               </p>
             </div>
           </div>
 
-          {/* Key Features List */}
+          {/* Key Test Scenarios & Coverage */}
           {features.length > 0 && (
             <div className="space-y-3">
               <h4 className="text-base font-bold font-display text-[var(--text-primary)]">
-                Key Architecture & Features
+                Key Test Scenarios & Coverage
               </h4>
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 {features.map((feat, i) => (
@@ -198,12 +203,12 @@ export const CaseStudyModal: React.FC<CaseStudyModalProps> = ({
             </div>
           )}
 
-          {/* Results / Outcome */}
+          {/* Practice Deliverables */}
           {project.results && (
             <div className="p-5 rounded-xl bg-[var(--accent-lime)]/20 border border-[var(--accent-primary)]/25 space-y-2">
               <div className="flex items-center gap-2 text-[var(--accent-primary)] text-xs font-bold font-display uppercase tracking-wider">
-                <TrendingUp className="w-4 h-4" />
-                <span>Production Results & Business Impact</span>
+                <ClipboardCheck className="w-4 h-4" />
+                <span>Practice Deliverables</span>
               </div>
               <p className="text-xs sm:text-sm text-[var(--text-primary)] leading-relaxed">
                 {project.results}
@@ -214,9 +219,11 @@ export const CaseStudyModal: React.FC<CaseStudyModalProps> = ({
           {/* Bottom Call to Action */}
           <div className="pt-6 border-t border-[var(--border-subtle)] flex flex-col sm:flex-row items-center justify-between gap-4">
             <div>
-              <div className="text-sm font-semibold text-[var(--text-primary)]">Need a similar system?</div>
+              <div className="text-sm font-semibold text-[var(--text-primary)]">
+                Looking for careful QA testing?
+              </div>
               <div className="text-xs text-[var(--text-secondary)]">
-                Let's discuss requirements, technical architecture, and milestones.
+                Reach out to discuss your website, application, or QA testing needs.
               </div>
             </div>
 
@@ -227,7 +234,7 @@ export const CaseStudyModal: React.FC<CaseStudyModalProps> = ({
               }}
               className="btn-lime w-full sm:w-auto inline-flex items-center justify-center gap-2 px-5 py-2.5 rounded-lg text-xs font-semibold cursor-pointer"
             >
-              <span>Discuss Similar Project</span>
+              <span>Get in Touch</span>
               <ArrowRight className="w-3.5 h-3.5" />
             </button>
           </div>

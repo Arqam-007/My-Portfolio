@@ -40,10 +40,10 @@ export const Navbar: React.FC<NavbarProps> = ({ settings }) => {
         >
           <div className="flex flex-col">
             <span className="font-display font-extrabold text-sm sm:text-base tracking-wider text-[var(--text-primary)] group-hover:text-[var(--accent-primary)] transition-colors uppercase whitespace-nowrap">
-              {settings?.name || 'Arqam Butt'}
+              {settings?.name || 'Muhammad Umar'}
             </span>
             <span className="text-[10px] font-mono text-[var(--text-muted)] tracking-wider uppercase whitespace-nowrap">
-              {settings?.title || 'Software Engineer'}
+              {settings?.title || 'QA Tester | Software Quality Assurance'}
             </span>
           </div>
         </a>

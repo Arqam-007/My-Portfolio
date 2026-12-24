@@ -9,6 +9,7 @@ import {
   Project,
   Service,
   Skill,
+  Tool,
   Testimonial,
   Inquiry,
   SiteSettings,
@@ -20,8 +21,11 @@ import {
 // Layout & Public Portfolio Components
 import { Navbar } from './components/layout/Navbar.tsx';
 import { Hero } from './components/sections/Hero.tsx';
+import { About } from './components/sections/About.tsx';
 import { Services } from './components/sections/Services.tsx';
 import { Projects } from './components/sections/Projects.tsx';
+import { Skills } from './components/sections/Skills.tsx';
+import { Tools } from './components/sections/Tools.tsx';
 import { Contact } from './components/sections/Contact.tsx';
 import { Footer } from './components/layout/Footer.tsx';
 
@@ -32,6 +36,7 @@ import { AdminDashboard } from './components/admin/AdminDashboard.tsx';
 import { AdminProjects } from './components/admin/AdminProjects.tsx';
 import { AdminServices } from './components/admin/AdminServices.tsx';
 import { AdminSkills } from './components/admin/AdminSkills.tsx';
+import { AdminTools } from './components/admin/AdminTools.tsx';
 import { AdminTestimonials } from './components/admin/AdminTestimonials.tsx';
 import { AdminAbout } from './components/admin/AdminAbout.tsx';
 import { AdminSettings } from './components/admin/AdminSettings.tsx';
@@ -49,6 +54,7 @@ export default function App() {
   const [projects, setProjects] = useState<Project[]>(initialSeedData.projects);
   const [services, setServices] = useState<Service[]>(initialSeedData.services);
   const [skills, setSkills] = useState<Skill[]>(initialSeedData.skills as Skill[]);
+  const [tools, setTools] = useState<Tool[]>(initialSeedData.tools);
   const [testimonials, setTestimonials] = useState<Testimonial[]>(initialSeedData.testimonials);
   const [inquiries, setInquiries] = useState<Inquiry[]>([]);
   const [stats, setStats] = useState<DashboardStats | null>(null);
@@ -89,6 +95,7 @@ export default function App() {
         projectsRes,
         servicesRes,
         skillsRes,
+        toolsRes,
         testimonialsRes
       ] = await Promise.all([
         api.getSettings().catch(() => ({ settings: null })),
@@ -96,6 +103,7 @@ export default function App() {
         api.getProjects(undefined, undefined, !!adminUser).catch(() => ({ projects: [] })),
         api.getServices().catch(() => ({ services: [] })),
         api.getSkills().catch(() => ({ skills: [] })),
+        api.getTools().catch(() => ({ tools: [] })),
         api.getTestimonials().catch(() => ({ testimonials: [] }))
       ]);
 
@@ -109,6 +117,9 @@ export default function App() {
       }
       if (Array.isArray(skillsRes?.skills) && skillsRes.skills.length > 0) {
         setSkills(skillsRes.skills);
+      }
+      if (Array.isArray(toolsRes?.tools) && toolsRes.tools.length > 0) {
+        setTools(toolsRes.tools);
       }
       if (Array.isArray(testimonialsRes?.testimonials) && testimonialsRes.testimonials.length > 0) {
         setTestimonials(testimonialsRes.testimonials);
@@ -124,16 +135,22 @@ export default function App() {
     loadContent();
   }, [adminUser]);
 
-  // Sync dynamic SEO title and meta description from CMS settings
+  // Sync dynamic SEO title and meta tags from CMS settings
   useEffect(() => {
     if (settings?.seoTitle) {
       document.title = settings.seoTitle;
+      const ogTitle = document.querySelector('meta[property="og:title"]');
+      if (ogTitle) ogTitle.setAttribute('content', settings.seoTitle);
+      const twitterTitle = document.querySelector('meta[name="twitter:title"]');
+      if (twitterTitle) twitterTitle.setAttribute('content', settings.seoTitle);
     }
     if (settings?.seoDescription) {
       const metaDesc = document.querySelector('meta[name="description"]');
-      if (metaDesc) {
-        metaDesc.setAttribute('content', settings.seoDescription);
-      }
+      if (metaDesc) metaDesc.setAttribute('content', settings.seoDescription);
+      const ogDesc = document.querySelector('meta[property="og:description"]');
+      if (ogDesc) ogDesc.setAttribute('content', settings.seoDescription);
+      const twitterDesc = document.querySelector('meta[name="twitter:description"]');
+      if (twitterDesc) twitterDesc.setAttribute('content', settings.seoDescription);
     }
   }, [settings?.seoTitle, settings?.seoDescription]);
 
@@ -221,6 +238,24 @@ export default function App() {
     loadAdminData();
   };
 
+  // Tool CRUD handlers
+  const handleSaveTool = async (toolData: Partial<Tool>, id?: string) => {
+    if (id) {
+      const res = await api.updateTool(id, toolData);
+      setTools((prev) => prev.map((t) => (t.id === id ? res.tool : t)));
+    } else {
+      const res = await api.createTool(toolData);
+      setTools((prev) => [...prev, res.tool]);
+    }
+    loadAdminData();
+  };
+
+  const handleDeleteTool = async (id: string) => {
+    await api.deleteTool(id);
+    setTools((prev) => prev.filter((t) => t.id !== id));
+    loadAdminData();
+  };
+
   // Testimonial CRUD handlers
   const handleSaveTestimonial = async (data: Partial<Testimonial>, id?: string) => {
     if (id) {
@@ -305,6 +340,11 @@ export default function App() {
         {adminTab === 'dashboard' && (
           <AdminDashboard
             stats={stats}
+            settings={settings}
+            about={about}
+            services={services}
+            skills={skills}
+            tools={tools}
             recentInquiries={inquiries}
             recentProjects={projects}
             onNavigateTab={(tab) => setAdminTab(tab)}
@@ -335,6 +375,14 @@ export default function App() {
           />
         )}
 
+        {adminTab === 'tools' && (
+          <AdminTools
+            tools={tools}
+            onSaveTool={handleSaveTool}
+            onDeleteTool={handleDeleteTool}
+          />
+        )}
+
         {adminTab === 'testimonials' && (
           <AdminTestimonials
             testimonials={testimonials}
@@ -348,7 +396,11 @@ export default function App() {
         )}
 
         {adminTab === 'settings' && (
-          <AdminSettings settings={settings} onSaveSettings={handleSaveSettings} />
+          <AdminSettings
+            settings={settings}
+            onSaveSettings={handleSaveSettings}
+            onNavigateTab={(tab) => setAdminTab(tab)}
+          />
         )}
 
         {adminTab === 'inquiries' && (
@@ -370,18 +422,27 @@ export default function App() {
       {/* Sticky Editorial Navbar */}
       <Navbar settings={settings} />
 
-      {/* Main Content Sections: Hero + Services, Projects, Contact */}
+      {/* Main Content Sections */}
       <main className="flex-1">
         {/* Hero Section */}
         <Hero settings={settings} />
 
-        {/* 01 — Services */}
+        {/* About Me */}
+        <About about={about} />
+
+        {/* Services */}
         <Services services={services} />
 
-        {/* 02 — Projects */}
+        {/* QA Practice Projects */}
         <Projects projects={projects} />
 
-        {/* 03 — Contact */}
+        {/* Skills */}
+        <Skills skills={skills} />
+
+        {/* Tools & Technologies */}
+        <Tools tools={tools} />
+
+        {/* Contact */}
         <Contact settings={settings} />
       </main>
 

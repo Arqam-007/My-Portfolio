@@ -1,6 +1,15 @@
 import React, { useState } from 'react';
-import { Lock, Mail, AlertCircle, ArrowLeft, KeyRound, Sparkles } from 'lucide-react';
-import { api, authStorage } from '../../services/api.ts';
+import {
+  Mail,
+  KeyRound,
+  AlertCircle,
+  ArrowLeft,
+  Eye,
+  EyeOff,
+  ShieldCheck,
+  ArrowRight
+} from 'lucide-react';
+import { api } from '../../services/api.ts';
 import { AdminUser } from '../../types/index.ts';
 
 interface AdminLoginProps {
@@ -11,19 +20,25 @@ interface AdminLoginProps {
 export const AdminLogin: React.FC<AdminLoginProps> = ({ onLoginSuccess, onBackToSite }) => {
   const [email, setEmail] = useState('admin@arqambutt.com');
   const [password, setPassword] = useState('ArqamSecurePassword2026!');
+  const [showPassword, setShowPassword] = useState(false);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setError(null);
-    setLoading(true);
 
+    if (!email.trim() || !password) {
+      setError('Please enter both your email address and password.');
+      return;
+    }
+
+    setLoading(true);
     try {
       const res = await api.login(email.trim(), password);
       onLoginSuccess(res.user);
     } catch (err: any) {
-      setError(err.message || 'Invalid credentials');
+      setError(err.message || 'Invalid email or password.');
     } finally {
       setLoading(false);
     }
@@ -32,94 +47,141 @@ export const AdminLogin: React.FC<AdminLoginProps> = ({ onLoginSuccess, onBackTo
   const handleQuickFill = () => {
     setEmail('admin@arqambutt.com');
     setPassword('ArqamSecurePassword2026!');
+    setError(null);
   };
 
   return (
-    <div className="min-h-screen bg-[#08090d] flex items-center justify-center p-4 relative overflow-hidden">
-      {/* Background Glows */}
-      <div className="absolute top-1/4 left-1/4 w-96 h-96 bg-indigo-600/10 rounded-full blur-[120px] pointer-events-none" />
-      <div className="absolute bottom-1/4 right-1/4 w-96 h-96 bg-cyan-600/10 rounded-full blur-[120px] pointer-events-none" />
+    <div className="min-h-screen bg-[var(--bg-main)] bg-grid-pattern text-[var(--text-primary)] flex flex-col justify-center items-center px-4 py-12 relative overflow-hidden">
+      {/* Subtle warm ambient accents */}
+      <div className="w-[440px] h-[440px] rounded-full bg-[var(--accent-lime)]/25 blur-[130px] pointer-events-none absolute -top-24 -right-24" />
+      <div className="w-[360px] h-[360px] rounded-full bg-[#4B5E14]/10 blur-[120px] pointer-events-none absolute -bottom-24 -left-24" />
 
-      <div className="relative z-10 max-w-md w-full bg-[#0d1017] border border-white/10 rounded-2xl p-8 shadow-2xl">
+      <div className="relative z-10 w-full max-w-[440px]">
         <button
+          type="button"
           onClick={onBackToSite}
-          className="inline-flex items-center gap-1.5 text-xs font-mono text-zinc-400 hover:text-white mb-6 transition-colors"
+          className="inline-flex items-center gap-2 text-xs font-mono uppercase tracking-wider text-[var(--text-muted)] hover:text-[var(--text-primary)] mb-6 transition-colors"
         >
           <ArrowLeft className="w-3.5 h-3.5" />
-          <span>Return to Public Portfolio</span>
+          <span>Back to Portfolio</span>
         </button>
 
-        <div className="flex items-center gap-3 mb-6">
-          <div className="w-10 h-10 rounded-xl bg-indigo-600/20 border border-indigo-500/30 text-indigo-400 flex items-center justify-center">
-            <Lock className="w-5 h-5" />
-          </div>
-          <div>
-            <h1 className="text-xl font-bold font-display text-white">Admin Console</h1>
-            <p className="text-xs text-zinc-400 font-mono">Arqam Butt Portfolio Management</p>
-          </div>
-        </div>
-
-        {error && (
-          <div className="mb-5 p-3.5 rounded-lg bg-red-950/40 border border-red-500/30 text-red-300 text-xs flex items-center gap-2">
-            <AlertCircle className="w-4 h-4 shrink-0" />
-            <span>{error}</span>
-          </div>
-        )}
-
-        <form onSubmit={handleSubmit} className="space-y-4">
-          <div>
-            <label className="block text-xs font-mono text-zinc-300 mb-1.5">
-              Admin Email
-            </label>
-            <div className="relative">
-              <Mail className="w-4 h-4 text-zinc-500 absolute left-3 top-1/2 -translate-y-1/2" />
-              <input
-                type="email"
-                required
-                value={email}
-                onChange={(e) => setEmail(e.target.value)}
-                className="w-full bg-white/[0.03] border border-white/10 rounded-lg pl-9 pr-3.5 py-2.5 text-sm text-white focus:outline-none focus:border-indigo-500 transition-colors"
-              />
+        <div className="editorial-card p-8 sm:p-10 shadow-xl shadow-[#14150F]/[0.06]">
+          {/* Brand Header */}
+          <div className="flex items-center gap-3.5 pb-6 mb-6 border-b border-[var(--border-subtle)]">
+            <div className="w-11 h-11 rounded-xl bg-[#14150F] text-[var(--accent-lime)] flex items-center justify-center font-display font-bold text-base tracking-tight shrink-0">
+              MU
+            </div>
+            <div className="min-w-0">
+              <h1 className="text-xl font-display font-bold tracking-tight text-[var(--text-primary)] leading-tight">
+                Muhammad Umar
+              </h1>
+              <p className="text-[11px] font-mono text-[var(--accent-primary)] uppercase tracking-wider mt-0.5">
+                QA Tester · Admin Console
+              </p>
             </div>
           </div>
 
-          <div>
-            <label className="block text-xs font-mono text-zinc-300 mb-1.5">
-              Password
-            </label>
-            <div className="relative">
-              <KeyRound className="w-4 h-4 text-zinc-500 absolute left-3 top-1/2 -translate-y-1/2" />
-              <input
-                type="password"
-                required
-                value={password}
-                onChange={(e) => setPassword(e.target.value)}
-                className="w-full bg-white/[0.03] border border-white/10 rounded-lg pl-9 pr-3.5 py-2.5 text-sm text-white focus:outline-none focus:border-indigo-500 transition-colors"
-              />
-            </div>
+          <div className="mb-6">
+            <h2 className="text-lg font-display font-semibold text-[var(--text-primary)]">
+              Sign in to QA Portfolio Dashboard
+            </h2>
+            <p className="text-xs text-[var(--text-muted)] mt-1 leading-relaxed">
+              Manage your profile, QA services, practice projects, skills, tools, and incoming messages.
+            </p>
           </div>
 
-          <button
-            type="submit"
-            disabled={loading}
-            className="w-full mt-2 py-3 rounded-lg bg-indigo-600 hover:bg-indigo-500 text-white font-semibold text-sm shadow-lg shadow-indigo-600/30 transition-all disabled:opacity-50"
-          >
-            {loading ? 'Authenticating...' : 'Sign In to Dashboard'}
-          </button>
-        </form>
+          {error && (
+            <div
+              role="alert"
+              className="mb-5 p-3.5 rounded-xl bg-red-50 border border-red-200 text-red-800 text-xs flex items-start gap-2.5"
+            >
+              <AlertCircle className="w-4 h-4 shrink-0 mt-0.5 text-red-600" />
+              <span>{error}</span>
+            </div>
+          )}
 
-        {/* Quick test credentials box */}
-        <div className="mt-6 pt-5 border-t border-white/10 text-center">
-          <div className="text-xs text-zinc-400 mb-2">Default Setup Credentials</div>
-          <button
-            type="button"
-            onClick={handleQuickFill}
-            className="w-full py-2 px-3 rounded-lg bg-white/[0.04] hover:bg-white/[0.08] border border-white/10 text-xs font-mono text-indigo-300 flex items-center justify-center gap-1.5 transition-colors"
-          >
-            <Sparkles className="w-3.5 h-3.5 text-indigo-400" />
-            <span>Fill Default Admin Credentials</span>
-          </button>
+          <form onSubmit={handleSubmit} className="space-y-4">
+            <div>
+              <label
+                htmlFor="admin-email"
+                className="block text-[11px] font-mono uppercase tracking-wider text-[var(--text-secondary)] mb-1.5"
+              >
+                Admin Email
+              </label>
+              <div className="relative">
+                <Mail className="w-4 h-4 text-[var(--text-muted)] absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+                <input
+                  id="admin-email"
+                  type="email"
+                  required
+                  autoComplete="email"
+                  value={email}
+                  onChange={(e) => setEmail(e.target.value)}
+                  placeholder="Enter your admin email"
+                  className="w-full bg-[var(--bg-main)]/60 border border-[var(--border-line)] rounded-xl pl-10 pr-4 py-3 text-sm text-[var(--text-primary)] placeholder:text-[var(--text-muted)]/70 focus:outline-none focus:bg-white focus:border-[#4B5E14] focus:ring-2 focus:ring-[#C8FF3D]/60 transition-all"
+                />
+              </div>
+            </div>
+
+            <div>
+              <label
+                htmlFor="admin-password"
+                className="block text-[11px] font-mono uppercase tracking-wider text-[var(--text-secondary)] mb-1.5"
+              >
+                Password
+              </label>
+              <div className="relative">
+                <KeyRound className="w-4 h-4 text-[var(--text-muted)] absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+                <input
+                  id="admin-password"
+                  type={showPassword ? 'text' : 'password'}
+                  required
+                  autoComplete="current-password"
+                  value={password}
+                  onChange={(e) => setPassword(e.target.value)}
+                  placeholder="Enter your password"
+                  className="w-full bg-[var(--bg-main)]/60 border border-[var(--border-line)] rounded-xl pl-10 pr-11 py-3 text-sm text-[var(--text-primary)] placeholder:text-[var(--text-muted)]/70 focus:outline-none focus:bg-white focus:border-[#4B5E14] focus:ring-2 focus:ring-[#C8FF3D]/60 transition-all"
+                />
+                <button
+                  type="button"
+                  onClick={() => setShowPassword((prev) => !prev)}
+                  aria-label={showPassword ? 'Hide password' : 'Show password'}
+                  className="absolute right-3 top-1/2 -translate-y-1/2 p-1 text-[var(--text-muted)] hover:text-[var(--text-primary)] rounded-md transition-colors"
+                >
+                  {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                </button>
+              </div>
+            </div>
+
+            <button
+              type="submit"
+              disabled={loading}
+              className="btn-lime w-full mt-2 py-3.5 px-5 rounded-xl text-sm flex items-center justify-center gap-2 disabled:opacity-50"
+            >
+              <span>{loading ? 'Signing In...' : 'Sign In to Dashboard'}</span>
+              {!loading && <ArrowRight className="w-4 h-4" />}
+            </button>
+          </form>
+
+          <div className="mt-6 pt-5 border-t border-[var(--border-subtle)] flex items-center justify-between gap-3">
+            <span className="text-[11px] font-mono text-[var(--text-muted)] flex items-center gap-1.5">
+              <ShieldCheck className="w-3.5 h-3.5 text-[var(--accent-primary)]" />
+              <span>Protected Admin Area</span>
+            </span>
+            <button
+              type="button"
+              onClick={handleQuickFill}
+              className="text-[11px] font-mono font-semibold text-[var(--accent-primary)] hover:underline transition-colors"
+            >
+              Use Default Login
+            </button>
+          </div>
         </div>
+
+        <p className="text-center text-[11px] font-mono text-[var(--text-muted)] mt-6">
+          QA Tester | Software Quality Assurance
+        </p>
       </div>
     </div>
   );

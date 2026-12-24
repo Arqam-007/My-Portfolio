@@ -2,9 +2,9 @@ import React, { useState } from 'react';
 import {
   Send,
   Mail,
-  ExternalLink,
-  Github,
   Linkedin,
+  MapPin,
+  ExternalLink,
   CheckCircle2,
   AlertCircle,
   Copy,
@@ -18,32 +18,40 @@ interface ContactProps {
 }
 
 const SERVICE_OPTIONS = [
-  'Web Development',
-  'Mobile App Development',
-  'Backend Development',
-  'API Development',
-  'DevOps & Cloud',
-  'AI Integration & Automation',
-  'Game Development',
-  'Full-Stack Turnkey Project',
-  'Technical Architecture Consulting'
+  'Manual Testing',
+  'Functional Testing',
+  'Smoke & Regression Testing',
+  'Exploratory Testing',
+  'Test Case Design',
+  'UI & Usability Testing',
+  'Bug Reporting',
+  'Basic API Testing',
+  'QA Role / Opportunity'
 ];
 
-const BUDGET_RANGES = [
-  '$2,500 - $5,000',
-  '$5,000 - $10,000',
-  '$10,000 - $25,000',
-  '$25,000+',
-  'Flexible / Hourly Consultation'
+const ENGAGEMENT_OPTIONS = [
+  'Discussion / Opportunity',
+  'Full-Time QA Role',
+  'Part-Time / Freelance QA',
+  'Internship / Entry-Level',
+  'Website Testing Review'
 ];
+
+function isValidEmail(value: string): boolean {
+  return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value.trim());
+}
+
+function isValidHttpUrl(value: string): boolean {
+  return /^https?:\/\/.+/i.test(value.trim());
+}
 
 export const Contact: React.FC<ContactProps> = ({ settings }) => {
   const [formData, setFormData] = useState({
     name: '',
     email: '',
     company: '',
-    projectType: 'Web Development',
-    budget: '$5,000 - $10,000',
+    projectType: 'Functional Testing',
+    budget: 'Discussion / Opportunity',
     timeline: '',
     message: ''
   });
@@ -53,12 +61,15 @@ export const Contact: React.FC<ContactProps> = ({ settings }) => {
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [copiedEmail, setCopiedEmail] = useState(false);
 
-  const email = settings?.email || 'arqamb887@gmail.com';
-  const fiverrUrl = settings?.fiverrUrl || 'https://www.fiverr.com/arqambutt';
-  const linkedinUrl = settings?.linkedinUrl || 'https://www.linkedin.com/in/arqambutt';
-  const githubUrl = settings?.githubUrl || 'https://github.com/arqambutt';
+  const email = settings?.email || '[Your professional email]';
+  const linkedinUrl = settings?.linkedinUrl || '[Your LinkedIn profile]';
+  const location = settings?.location || '[City, Country]';
+
+  const hasValidEmail = isValidEmail(email);
+  const hasValidLinkedin = isValidHttpUrl(linkedinUrl);
 
   const handleCopyEmail = () => {
+    if (!hasValidEmail) return;
     navigator.clipboard.writeText(email);
     setCopiedEmail(true);
     setTimeout(() => setCopiedEmail(false), 2000);
@@ -70,32 +81,41 @@ export const Contact: React.FC<ContactProps> = ({ settings }) => {
     setSuccessMessage(null);
 
     if (!formData.name.trim() || !formData.email.trim() || !formData.message.trim()) {
-      setErrorMessage('Please provide your name, email, and a project description.');
+      setErrorMessage('Please provide your name, email address, and a message.');
       return;
     }
 
     try {
       setLoading(true);
       const res = await api.submitContact(formData);
-      setSuccessMessage(res.message || 'Thank you. Your inquiry has been received, and I will be in touch shortly.');
+      setSuccessMessage(
+        res.message ||
+          'Thank you for reaching out. Your message has been received and I will get back to you soon.'
+      );
       setFormData({
         name: '',
         email: '',
         company: '',
-        projectType: 'Web Development',
-        budget: '$5,000 - $10,000',
+        projectType: 'Functional Testing',
+        budget: 'Discussion / Opportunity',
         timeline: '',
         message: ''
       });
     } catch (err: any) {
-      setErrorMessage(err.message || 'Failed to submit inquiry. Please try again or reach out via email directly.');
+      setErrorMessage(
+        err.message ||
+          'Failed to submit message. Please try again.'
+      );
     } finally {
       setLoading(false);
     }
   };
 
   return (
-    <section id="contact" className="py-24 relative border-t border-[var(--border-line)] bg-[var(--bg-secondary)]">
+    <section
+      id="contact"
+      className="py-24 relative border-t border-[var(--border-line)] bg-[var(--bg-main)]"
+    >
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
         {/* Section Header */}
         <div className="mb-16">
@@ -103,34 +123,49 @@ export const Contact: React.FC<ContactProps> = ({ settings }) => {
             <span>Contact</span>
           </div>
 
-          {/* Large Confident Heading */}
           <h2 className="text-3xl sm:text-5xl lg:text-6xl font-extrabold font-display text-[var(--text-primary)] tracking-tight max-w-4xl text-balance leading-[1.08]">
-            Have a project in mind? Let's build something{' '}
-            <span className="editorial-mark">remarkable together.</span>
+            Let&apos;s Make Software{' '}
+            <span className="editorial-mark">Better Together.</span>
           </h2>
           <p className="text-base sm:text-lg text-[var(--text-secondary)] max-w-2xl mt-4 leading-relaxed font-normal">
-            Whether you need a web platform, native mobile app, backend infrastructure, or technical consultation, I'm ready to discuss your requirements.
+            Have a website or application that needs careful testing? I&apos;d be happy to connect, discuss your requirements, and help identify potential issues.
           </p>
         </div>
 
         {/* Dual-Column Conversion Layout */}
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-12 lg:gap-16 items-start">
-          {/* Left Column: Direct Links & Reachout Channels */}
-          <div className="lg:col-span-5 space-y-8">
-            {/* Direct Email Card with One-Click Copy */}
-            <div className="editorial-card p-6 rounded-2xl space-y-4">
-              <div className="text-xs font-mono text-[var(--text-muted)] uppercase tracking-wider">
-                Direct Email
+          {/* Left Column: Direct Details (editable placeholders until updated in Admin Settings) */}
+          <div className="lg:col-span-5 space-y-5">
+            <div className="text-xs font-mono text-[var(--text-muted)] uppercase tracking-wider">
+              Contact Details
+            </div>
+
+            {/* Email Card */}
+            <div className="editorial-card p-5 rounded-2xl flex items-center justify-between gap-3">
+              <div className="flex items-center gap-3.5 min-w-0">
+                <div className="w-10 h-10 rounded-xl bg-[var(--bg-ink)] text-[var(--accent-lime)] flex items-center justify-center shrink-0">
+                  <Mail className="w-4 h-4" />
+                </div>
+                <div className="min-w-0">
+                  <div className="text-[11px] font-mono text-[var(--text-muted)] uppercase tracking-wider">
+                    Email
+                  </div>
+                  {hasValidEmail ? (
+                    <a
+                      href={`mailto:${email}`}
+                      className="text-sm font-mono font-semibold text-[var(--text-primary)] hover:text-[var(--accent-primary)] transition-colors break-all"
+                    >
+                      {email}
+                    </a>
+                  ) : (
+                    <span className="text-sm font-mono font-medium text-[var(--text-secondary)] break-all">
+                      {email}
+                    </span>
+                  )}
+                </div>
               </div>
 
-              <div className="flex items-center justify-between gap-3">
-                <a
-                  href={`mailto:${email}`}
-                  className="text-base sm:text-lg font-mono font-semibold text-[var(--text-primary)] hover:text-[var(--accent-primary)] transition-colors break-all"
-                >
-                  {email}
-                </a>
-
+              {hasValidEmail && (
                 <button
                   onClick={handleCopyEmail}
                   className="p-2 rounded-lg bg-[var(--bg-main)] hover:bg-[var(--accent-lime)] text-[var(--text-secondary)] hover:text-[var(--text-primary)] border border-[var(--border-line)] transition-colors shrink-0 cursor-pointer"
@@ -143,100 +178,73 @@ export const Contact: React.FC<ContactProps> = ({ settings }) => {
                     <Copy className="w-4 h-4" />
                   )}
                 </button>
-              </div>
-
-              <div className="text-xs text-[var(--text-secondary)] pt-2 border-t border-[var(--border-subtle)] flex items-center justify-between">
-                <span>Typical Response Time:</span>
-                <span className="font-mono font-semibold text-[var(--accent-primary)]">Within 4 hours</span>
-              </div>
+              )}
             </div>
 
-            {/* Platform Links List */}
-            <div className="space-y-3">
-              <div className="text-xs font-mono text-[var(--text-muted)] uppercase tracking-wider">
-                Verified Platforms
-              </div>
-
-              {/* Fiverr */}
-              <a
-                href={fiverrUrl}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="editorial-card p-4 rounded-xl flex items-center justify-between group hover:-translate-y-0.5"
-              >
-                <div className="flex items-center gap-3">
-                  <div className="w-9 h-9 rounded-lg bg-[var(--bg-ink)] text-[var(--accent-lime)] group-hover:bg-[var(--accent-lime)] group-hover:text-[var(--bg-ink)] flex items-center justify-center font-bold text-xs transition-colors">
-                    fi
-                  </div>
-                  <div>
-                    <div className="text-sm font-semibold text-[var(--text-primary)] group-hover:text-[var(--accent-primary)] transition-colors">
-                      Fiverr Pro Profile
-                    </div>
-                    <div className="text-xs text-[var(--text-muted)]">
-                      Verified freelance reviews & escrow billing
-                    </div>
-                  </div>
-                </div>
-                <ExternalLink className="w-4 h-4 text-[var(--text-muted)] group-hover:text-[var(--accent-primary)] transition-colors" />
-              </a>
-
-              {/* GitHub */}
-              <a
-                href={githubUrl}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="editorial-card p-4 rounded-xl flex items-center justify-between group hover:-translate-y-0.5"
-              >
-                <div className="flex items-center gap-3">
-                  <div className="w-9 h-9 rounded-lg bg-[var(--bg-ink)] text-[#F3F0E8] group-hover:bg-[var(--accent-lime)] group-hover:text-[var(--bg-ink)] flex items-center justify-center transition-colors">
-                    <Github className="w-4 h-4" />
-                  </div>
-                  <div>
-                    <div className="text-sm font-semibold text-[var(--text-primary)] group-hover:text-[var(--accent-primary)] transition-colors">
-                      GitHub Repositories
-                    </div>
-                    <div className="text-xs text-[var(--text-muted)]">
-                      Code samples, open source, and architecture
-                    </div>
-                  </div>
-                </div>
-                <ExternalLink className="w-4 h-4 text-[var(--text-muted)] group-hover:text-[var(--accent-primary)] transition-colors" />
-              </a>
-
-              {/* LinkedIn */}
+            {/* LinkedIn Card */}
+            {hasValidLinkedin ? (
               <a
                 href={linkedinUrl}
                 target="_blank"
                 rel="noopener noreferrer"
-                className="editorial-card p-4 rounded-xl flex items-center justify-between group hover:-translate-y-0.5"
+                className="editorial-card p-5 rounded-2xl flex items-center justify-between group hover:-translate-y-0.5"
               >
-                <div className="flex items-center gap-3">
-                  <div className="w-9 h-9 rounded-lg bg-[var(--bg-ink)] text-[#F3F0E8] group-hover:bg-[var(--accent-lime)] group-hover:text-[var(--bg-ink)] flex items-center justify-center transition-colors">
+                <div className="flex items-center gap-3.5 min-w-0">
+                  <div className="w-10 h-10 rounded-xl bg-[var(--bg-ink)] text-[#F3F0E8] group-hover:bg-[var(--accent-lime)] group-hover:text-[var(--bg-ink)] flex items-center justify-center shrink-0 transition-colors">
                     <Linkedin className="w-4 h-4" />
                   </div>
-                  <div>
-                    <div className="text-sm font-semibold text-[var(--text-primary)] group-hover:text-[var(--accent-primary)] transition-colors">
-                      LinkedIn Network
+                  <div className="min-w-0">
+                    <div className="text-[11px] font-mono text-[var(--text-muted)] uppercase tracking-wider">
+                      LinkedIn
                     </div>
-                    <div className="text-xs text-[var(--text-muted)]">
-                      Professional background & endorsements
+                    <div className="text-sm font-semibold text-[var(--text-primary)] group-hover:text-[var(--accent-primary)] transition-colors truncate">
+                      Connect on LinkedIn
                     </div>
                   </div>
                 </div>
-                <ExternalLink className="w-4 h-4 text-[var(--text-muted)] group-hover:text-[var(--accent-primary)] transition-colors" />
+                <ExternalLink className="w-4 h-4 text-[var(--text-muted)] group-hover:text-[var(--accent-primary)] transition-colors shrink-0" />
               </a>
+            ) : (
+              <div className="editorial-card p-5 rounded-2xl flex items-center gap-3.5">
+                <div className="w-10 h-10 rounded-xl bg-[var(--bg-ink)] text-[#F3F0E8] flex items-center justify-center shrink-0">
+                  <Linkedin className="w-4 h-4" />
+                </div>
+                <div className="min-w-0">
+                  <div className="text-[11px] font-mono text-[var(--text-muted)] uppercase tracking-wider">
+                    LinkedIn
+                  </div>
+                  <div className="text-sm font-mono font-medium text-[var(--text-secondary)] break-all">
+                    {linkedinUrl}
+                  </div>
+                </div>
+              </div>
+            )}
+
+            {/* Location Card */}
+            <div className="editorial-card p-5 rounded-2xl flex items-center gap-3.5">
+              <div className="w-10 h-10 rounded-xl bg-[var(--bg-ink)] text-[#F3F0E8] flex items-center justify-center shrink-0">
+                <MapPin className="w-4 h-4" />
+              </div>
+              <div className="min-w-0">
+                <div className="text-[11px] font-mono text-[var(--text-muted)] uppercase tracking-wider">
+                  Location
+                </div>
+                <div className="text-sm font-mono font-medium text-[var(--text-secondary)]">
+                  {location}
+                </div>
+              </div>
             </div>
           </div>
 
-          {/* Right Column: Project Inquiry Form */}
+          {/* Right Column: Contact Form */}
           <div className="lg:col-span-7">
             <div className="editorial-card p-8 sm:p-10 rounded-2xl">
               <div className="mb-6">
                 <h3 className="text-xl font-bold font-display text-[var(--text-primary)]">
-                  Start a Project Discussion
+                  Send a Message
                 </h3>
                 <p className="text-xs text-[var(--text-secondary)] mt-1">
-                  Fill in your project requirements and I will respond with initial technical feedback and scope estimates.
+                  Share a brief note about your application, testing needs, or QA opportunity.
                 </p>
               </div>
 
@@ -244,7 +252,7 @@ export const Contact: React.FC<ContactProps> = ({ settings }) => {
                 <div className="p-8 rounded-xl bg-[var(--accent-lime)]/20 border border-[var(--accent-primary)]/30 space-y-3 text-center">
                   <CheckCircle2 className="w-10 h-10 text-[var(--accent-primary)] mx-auto" />
                   <div className="text-lg font-bold text-[var(--text-primary)] font-display">
-                    Inquiry Received
+                    Message Received
                   </div>
                   <p className="text-xs text-[var(--text-secondary)] max-w-md mx-auto leading-relaxed">
                     {successMessage}
@@ -276,7 +284,7 @@ export const Contact: React.FC<ContactProps> = ({ settings }) => {
                         required
                         value={formData.name}
                         onChange={(e) => setFormData({ ...formData, name: e.target.value })}
-                        placeholder="e.g. David Sterling"
+                        placeholder="Your full name"
                         className="w-full bg-[var(--bg-main)] border border-[var(--border-line)] rounded-lg px-3.5 py-2.5 text-xs font-mono text-[var(--text-primary)] placeholder-[var(--text-muted)] focus:outline-none focus:border-[var(--accent-primary)] focus:bg-[var(--bg-surface)] transition-colors"
                       />
                     </div>
@@ -290,17 +298,17 @@ export const Contact: React.FC<ContactProps> = ({ settings }) => {
                         required
                         value={formData.email}
                         onChange={(e) => setFormData({ ...formData, email: e.target.value })}
-                        placeholder="david@company.com"
+                        placeholder="you@example.com"
                         className="w-full bg-[var(--bg-main)] border border-[var(--border-line)] rounded-lg px-3.5 py-2.5 text-xs font-mono text-[var(--text-primary)] placeholder-[var(--text-muted)] focus:outline-none focus:border-[var(--accent-primary)] focus:bg-[var(--bg-surface)] transition-colors"
                       />
                     </div>
                   </div>
 
-                  {/* Service & Budget */}
+                  {/* Testing Service & Engagement Type */}
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                     <div className="space-y-1.5">
                       <label className="block text-xs font-mono font-medium text-[var(--text-secondary)]">
-                        Service Needed
+                        Testing Focus
                       </label>
                       <select
                         value={formData.projectType}
@@ -317,14 +325,14 @@ export const Contact: React.FC<ContactProps> = ({ settings }) => {
 
                     <div className="space-y-1.5">
                       <label className="block text-xs font-mono font-medium text-[var(--text-secondary)]">
-                        Budget Range
+                        Inquiry Type
                       </label>
                       <select
                         value={formData.budget}
                         onChange={(e) => setFormData({ ...formData, budget: e.target.value })}
                         className="w-full bg-[var(--bg-main)] border border-[var(--border-line)] rounded-lg px-3.5 py-2.5 text-xs font-mono text-[var(--text-primary)] focus:outline-none focus:border-[var(--accent-primary)] focus:bg-[var(--bg-surface)] transition-colors"
                       >
-                        {BUDGET_RANGES.map((b) => (
+                        {ENGAGEMENT_OPTIONS.map((b) => (
                           <option key={b} value={b} className="bg-[var(--bg-surface)] text-[var(--text-primary)]">
                             {b}
                           </option>
@@ -337,26 +345,26 @@ export const Contact: React.FC<ContactProps> = ({ settings }) => {
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                     <div className="space-y-1.5">
                       <label className="block text-xs font-mono font-medium text-[var(--text-secondary)]">
-                        Company / Project Name
+                        Company / Website
                       </label>
                       <input
                         type="text"
                         value={formData.company}
                         onChange={(e) => setFormData({ ...formData, company: e.target.value })}
-                        placeholder="Company or startup"
+                        placeholder="Optional"
                         className="w-full bg-[var(--bg-main)] border border-[var(--border-line)] rounded-lg px-3.5 py-2.5 text-xs font-mono text-[var(--text-primary)] placeholder-[var(--text-muted)] focus:outline-none focus:border-[var(--accent-primary)] focus:bg-[var(--bg-surface)] transition-colors"
                       />
                     </div>
 
                     <div className="space-y-1.5">
                       <label className="block text-xs font-mono font-medium text-[var(--text-secondary)]">
-                        Target Timeline
+                        Timeline
                       </label>
                       <input
                         type="text"
                         value={formData.timeline}
                         onChange={(e) => setFormData({ ...formData, timeline: e.target.value })}
-                        placeholder="e.g. 4-6 weeks, immediate"
+                        placeholder="e.g. Flexible, upcoming release"
                         className="w-full bg-[var(--bg-main)] border border-[var(--border-line)] rounded-lg px-3.5 py-2.5 text-xs font-mono text-[var(--text-primary)] placeholder-[var(--text-muted)] focus:outline-none focus:border-[var(--accent-primary)] focus:bg-[var(--bg-surface)] transition-colors"
                       />
                     </div>
@@ -365,14 +373,14 @@ export const Contact: React.FC<ContactProps> = ({ settings }) => {
                   {/* Description */}
                   <div className="space-y-1.5">
                     <label className="block text-xs font-mono font-medium text-[var(--text-secondary)]">
-                      Project Scope & Goals *
+                      Message & Testing Requirements *
                     </label>
                     <textarea
                       required
                       rows={4}
                       value={formData.message}
                       onChange={(e) => setFormData({ ...formData, message: e.target.value })}
-                      placeholder="Tell me about what you are building, target users, any existing codebase or designs, and your expected timeline..."
+                      placeholder="Describe the website or application you'd like tested, key features to review, or the QA opportunity you'd like to discuss..."
                       className="w-full bg-[var(--bg-main)] border border-[var(--border-line)] rounded-lg p-3.5 text-xs font-mono text-[var(--text-primary)] placeholder-[var(--text-muted)] focus:outline-none focus:border-[var(--accent-primary)] focus:bg-[var(--bg-surface)] transition-colors leading-relaxed"
                     />
                   </div>
@@ -384,11 +392,11 @@ export const Contact: React.FC<ContactProps> = ({ settings }) => {
                     className="btn-lime w-full inline-flex items-center justify-center gap-2 px-6 py-3.5 rounded-xl disabled:opacity-50 text-xs font-semibold font-mono uppercase tracking-wider cursor-pointer"
                   >
                     {loading ? (
-                      <span>Submitting inquiry...</span>
+                      <span>Sending message...</span>
                     ) : (
                       <>
                         <Send className="w-3.5 h-3.5" />
-                        <span>Send Project Inquiry</span>
+                        <span>Send Message</span>
                       </>
                     )}
                   </button>

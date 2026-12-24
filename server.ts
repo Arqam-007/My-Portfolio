@@ -45,7 +45,7 @@ async function startServer() {
   }
 
   app.listen(PORT, '0.0.0.0', () => {
-    console.log(`🚀 Arqam Butt Portfolio Server running on port ${PORT}`);
+    console.log(`🚀 Muhammad Umar Portfolio Server running on port ${PORT}`);
   });
 }
 

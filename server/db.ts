@@ -54,8 +54,26 @@ export interface ServiceItem {
 export interface SkillItem {
   id: string;
   name: string;
-  category: 'Frontend' | 'Mobile' | 'Backend' | 'Database' | 'DevOps' | 'Other';
+  category:
+    | 'Core Testing'
+    | 'Test Design & Coverage'
+    | 'Quality & Reporting'
+    | 'API & Documentation'
+    | 'Frontend'
+    | 'Mobile'
+    | 'Backend'
+    | 'Database'
+    | 'DevOps'
+    | 'Other';
   level: number;
+  displayOrder: number;
+}
+
+export interface ToolItem {
+  id: string;
+  name: string;
+  role: string;
+  icon: string;
   displayOrder: number;
 }
 
@@ -93,6 +111,7 @@ export interface SiteSettings {
   heroSubtitle: string;
   email: string;
   phone: string;
+  location?: string;
   fiverrUrl: string;
   linkedinUrl: string;
   githubUrl: string;
@@ -127,6 +146,7 @@ export interface DbState {
   about: AboutData;
   services: ServiceItem[];
   skills: SkillItem[];
+  tools: ToolItem[];
   projects: ProjectItem[];
   testimonials: TestimonialItem[];
   inquiries: InquiryItem[];
@@ -152,7 +172,10 @@ function loadLocalDb(): DbState {
       if (parsed.projects && parsed.settings) {
         // Merge missing defaults for backward compatibility
         parsed.settings = { ...initialSeedData.settings, ...parsed.settings };
-        parsed.projects = parsed.projects.map((p: any, idx: number) => {
+        if (!Array.isArray(parsed.tools) || parsed.tools.length === 0) {
+          parsed.tools = initialSeedData.tools;
+        }
+        parsed.projects = parsed.projects.map((p: any) => {
           if (!p.deviceType) {
             p.deviceType = p.category === 'Mobile' ? 'mobile' : p.category === 'SaaS' ? 'desktop' : 'laptop';
           }
@@ -186,6 +209,7 @@ function loadLocalDb(): DbState {
     about: initialSeedData.about,
     services: initialSeedData.services as unknown as ServiceItem[],
     skills: initialSeedData.skills as unknown as SkillItem[],
+    tools: initialSeedData.tools as unknown as ToolItem[],
     projects: initialSeedData.projects as unknown as ProjectItem[],
     testimonials: initialSeedData.testimonials as unknown as TestimonialItem[],
     inquiries: initialSeedData.inquiries as unknown as InquiryItem[]
@@ -381,6 +405,47 @@ export const db = {
     const len = state.skills.length;
     state.skills = state.skills.filter(s => s.id !== id);
     if (state.skills.length !== len) {
+      db.saveState();
+      return true;
+    }
+    return false;
+  },
+
+  // TOOLS
+  getTools: (): ToolItem[] => {
+    const state = db.getState();
+    const list = Array.isArray(state.tools) ? state.tools : [];
+    return [...list].sort((a, b) => a.displayOrder - b.displayOrder);
+  },
+
+  createTool: (data: Omit<ToolItem, 'id'>): ToolItem => {
+    const state = db.getState();
+    if (!Array.isArray(state.tools)) state.tools = [];
+    const item: ToolItem = {
+      ...data,
+      id: `tool-${Date.now()}`
+    };
+    state.tools.push(item);
+    db.saveState();
+    return item;
+  },
+
+  updateTool: (id: string, data: Partial<ToolItem>): ToolItem | null => {
+    const state = db.getState();
+    if (!Array.isArray(state.tools)) state.tools = [];
+    const index = state.tools.findIndex(t => t.id === id);
+    if (index === -1) return null;
+    state.tools[index] = { ...state.tools[index], ...data };
+    db.saveState();
+    return state.tools[index];
+  },
+
+  deleteTool: (id: string): boolean => {
+    const state = db.getState();
+    if (!Array.isArray(state.tools)) state.tools = [];
+    const len = state.tools.length;
+    state.tools = state.tools.filter(t => t.id !== id);
+    if (state.tools.length !== len) {
       db.saveState();
       return true;
     }

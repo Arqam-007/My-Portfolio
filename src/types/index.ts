@@ -36,8 +36,26 @@ export interface Service {
 export interface Skill {
   id: string;
   name: string;
-  category: 'Frontend' | 'Mobile' | 'Backend' | 'Database' | 'DevOps' | 'Other';
+  category:
+    | 'Core Testing'
+    | 'Test Design & Coverage'
+    | 'Quality & Reporting'
+    | 'API & Documentation'
+    | 'Frontend'
+    | 'Mobile'
+    | 'Backend'
+    | 'Database'
+    | 'DevOps'
+    | 'Other';
   level: number;
+  displayOrder: number;
+}
+
+export interface Tool {
+  id: string;
+  name: string;
+  role: string;
+  icon: string;
   displayOrder: number;
 }
 
@@ -75,6 +93,7 @@ export interface SiteSettings {
   heroSubtitle: string;
   email: string;
   phone: string;
+  location?: string;
   fiverrUrl: string;
   linkedinUrl: string;
   githubUrl: string;
@@ -114,7 +133,9 @@ export interface DashboardStats {
   totalProjects: number;
   publishedProjects: number;
   totalServices: number;
+  publishedServices?: number;
   totalSkills: number;
+  totalTools: number;
   totalTestimonials: number;
   totalInquiries: number;
   newInquiries: number;

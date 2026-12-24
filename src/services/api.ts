@@ -2,6 +2,7 @@ import {
   Project,
   Service,
   Skill,
+  Tool,
   Testimonial,
   Inquiry,
   SiteSettings,
@@ -206,6 +207,31 @@ export const api = {
 
   deleteSkill: async (id: string) => {
     return request<{ message: string }>(`/skills/${id}`, {
+      method: 'DELETE'
+    });
+  },
+
+  // TOOLS
+  getTools: async () => {
+    return request<{ tools: Tool[] }>('/tools');
+  },
+
+  createTool: async (tool: Partial<Tool>) => {
+    return request<{ message: string; tool: Tool }>('/tools', {
+      method: 'POST',
+      body: JSON.stringify(tool)
+    });
+  },
+
+  updateTool: async (id: string, tool: Partial<Tool>) => {
+    return request<{ message: string; tool: Tool }>(`/tools/${id}`, {
+      method: 'PUT',
+      body: JSON.stringify(tool)
+    });
+  },
+
+  deleteTool: async (id: string) => {
+    return request<{ message: string }>(`/tools/${id}`, {
       method: 'DELETE'
     });
   },

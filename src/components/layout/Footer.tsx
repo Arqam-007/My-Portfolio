@@ -1,5 +1,5 @@
 import React from 'react';
-import { Github, Linkedin, ExternalLink, Lock, ArrowUp } from 'lucide-react';
+import { Linkedin, Lock, ArrowUp } from 'lucide-react';
 import { SiteSettings } from '../../types/index.ts';
 
 interface FooterProps {
@@ -7,8 +7,17 @@ interface FooterProps {
   onNavigateAdmin: () => void;
 }
 
+function isValidHttpUrl(value?: string): boolean {
+  if (!value) return false;
+  const trimmed = value.trim();
+  return /^https?:\/\/.+/i.test(trimmed);
+}
+
 export const Footer: React.FC<FooterProps> = ({ settings, onNavigateAdmin }) => {
   const currentYear = new Date().getFullYear();
+  const displayName = settings?.name || 'Muhammad Umar';
+  const displayTitle = settings?.title || 'QA Tester | Software Quality Assurance';
+  const hasValidLinkedin = isValidHttpUrl(settings?.linkedinUrl);
 
   const scrollToTop = () => {
     window.scrollTo({ top: 0, behavior: 'smooth' });
@@ -22,15 +31,15 @@ export const Footer: React.FC<FooterProps> = ({ settings, onNavigateAdmin }) => 
           <div className="space-y-1.5">
             <div className="flex items-center gap-3">
               <span className="font-display font-extrabold text-[#F3F0E8] text-lg tracking-wider uppercase">
-                {settings?.name || 'Arqam Butt'}
+                {displayName}
               </span>
               <span className="text-[#F3F0E8]/35" aria-hidden="true">/</span>
               <span className="text-xs font-mono text-[var(--accent-lime)] uppercase tracking-wider">
-                Software Engineer
+                {displayTitle}
               </span>
             </div>
             <p className="text-xs text-[#F3F0E8]/65 max-w-md leading-relaxed">
-              Engineering web applications, mobile platforms, backend systems, and cloud infrastructure for businesses worldwide.
+              Focused on careful software testing, structured test documentation, clear bug reporting, and dependable web application quality.
             </p>
           </div>
 
@@ -46,7 +55,7 @@ export const Footer: React.FC<FooterProps> = ({ settings, onNavigateAdmin }) => 
 
         {/* Middle Footer Strip: Navigation & Socials */}
         <div className="py-8 flex flex-col md:flex-row items-start md:items-center justify-between gap-6 border-b border-[#F3F0E8]/10">
-          {/* Quick Nav Links */}
+          {/* Quick Nav Links (Services, Projects, Contact only) */}
           <nav className="flex flex-wrap items-center gap-x-7 gap-y-2 text-xs font-mono" aria-label="Footer Navigation">
             <a href="#services" className="text-[#F3F0E8]/75 hover:text-[var(--accent-lime)] transition-colors">
               <span>Services</span>
@@ -59,39 +68,18 @@ export const Footer: React.FC<FooterProps> = ({ settings, onNavigateAdmin }) => 
             </a>
           </nav>
 
-          {/* Social / External Links */}
+          {/* LinkedIn only when configured with a valid URL */}
           <div className="flex items-center gap-3">
-            {settings?.fiverrUrl && (
+            {hasValidLinkedin && (
               <a
-                href={settings.fiverrUrl}
+                href={settings!.linkedinUrl}
                 target="_blank"
                 rel="noopener noreferrer"
-                className="px-3 py-1.5 rounded-lg bg-[var(--accent-lime)]/12 hover:bg-[var(--accent-lime)] border border-[var(--accent-lime)]/30 text-[var(--accent-lime)] hover:text-[var(--bg-ink)] text-xs font-mono font-semibold flex items-center gap-1.5 transition-all"
-              >
-                <span>Fiverr Pro</span>
-                <ExternalLink className="w-3 h-3" />
-              </a>
-            )}
-            {settings?.githubUrl && (
-              <a
-                href={settings.githubUrl}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="p-2 text-[#F3F0E8]/70 hover:text-[var(--bg-ink)] rounded-lg bg-[var(--bg-ink-soft)] hover:bg-[var(--accent-lime)] border border-[#F3F0E8]/14 hover:border-[var(--accent-lime)] transition-all"
-                title="GitHub Repositories"
-              >
-                <Github className="w-3.5 h-3.5" />
-              </a>
-            )}
-            {settings?.linkedinUrl && (
-              <a
-                href={settings.linkedinUrl}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="p-2 text-[#F3F0E8]/70 hover:text-[var(--bg-ink)] rounded-lg bg-[var(--bg-ink-soft)] hover:bg-[var(--accent-lime)] border border-[#F3F0E8]/14 hover:border-[var(--accent-lime)] transition-all"
+                className="inline-flex items-center gap-2 px-3 py-1.5 text-[#F3F0E8]/75 hover:text-[var(--bg-ink)] rounded-lg bg-[var(--bg-ink-soft)] hover:bg-[var(--accent-lime)] border border-[#F3F0E8]/14 hover:border-[var(--accent-lime)] transition-all text-xs font-mono"
                 title="LinkedIn Profile"
               >
                 <Linkedin className="w-3.5 h-3.5" />
+                <span>LinkedIn</span>
               </a>
             )}
           </div>
@@ -100,7 +88,7 @@ export const Footer: React.FC<FooterProps> = ({ settings, onNavigateAdmin }) => 
         {/* Bottom Bar: Copyright & Intentional Admin Access */}
         <div className="pt-8 flex flex-col sm:flex-row items-center justify-between gap-4 text-xs font-mono text-[#F3F0E8]/50">
           <div>
-            © {currentYear} Arqam Butt. Designed & developed with editorial precision.
+            © {currentYear} {displayName}. QA Tester Portfolio.
           </div>
 
           {/* Intentional Admin Access Button */}
